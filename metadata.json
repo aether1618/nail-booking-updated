@@ -1,0 +1,8 @@
+{
+  "name": "Beautify",
+  "description": "Առցանց ամրագրման, Instagram Direct ավտոմատացման և հաճախորդների հիշեցումների հարթակ Հայաստանի գեղեցկության մասնագետների համար։",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

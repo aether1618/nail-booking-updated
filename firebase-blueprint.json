@@ -1,0 +1,88 @@
+{
+  "entities": {
+    "ProfileAndScheduleSettings": {
+      "title": "ProfileAndScheduleSettings",
+      "description": "Anahit's artist profile info, bio, address, Instagram handle, working days, working hours, start times, and blocked dates.",
+      "type": "object",
+      "properties": {
+        "profile": { "type": "object" },
+        "schedule": { "type": "object" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["profile", "schedule", "updatedAt"]
+    },
+    "NailService": {
+      "title": "NailService",
+      "description": "Nail service offered by Anahit with price in AMD and duration in minutes.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "priceAMD": { "type": "integer" },
+        "durationMin": { "type": "integer" },
+        "order": { "type": "integer" }
+      },
+      "required": ["name", "priceAMD", "durationMin"]
+    },
+    "BookedSlot": {
+      "title": "BookedSlot",
+      "description": "Public non-PII time occupancy interval for real-time double-booking prevention.",
+      "type": "object",
+      "properties": {
+        "date": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$", "maxLength": 10 },
+        "time": { "type": "string", "pattern": "^\\d{2}:\\d{2}$", "maxLength": 5 },
+        "totalDurationMin": { "type": "integer" },
+        "status": { "type": "string", "enum": ["confirmed", "cancelled"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["date", "time", "totalDurationMin", "status", "createdAt"]
+    },
+    "Appointment": {
+      "title": "Appointment",
+      "description": "Private customer booking details readable only inside the authenticated Admin Dashboard.",
+      "type": "object",
+      "properties": {
+        "referenceCode": { "type": "string", "maxLength": 20 },
+        "customerName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "customerPhone": { "type": "string", "minLength": 6, "maxLength": 32 },
+        "customerInstagram": { "type": "string", "maxLength": 64 },
+        "services": { "type": "array" },
+        "totalPriceAMD": { "type": "integer" },
+        "totalDurationMin": { "type": "integer" },
+        "date": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$", "maxLength": 10 },
+        "time": { "type": "string", "pattern": "^\\d{2}:\\d{2}$", "maxLength": 5 },
+        "status": { "type": "string", "enum": ["confirmed", "cancelled"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "referenceCode",
+        "customerName",
+        "customerPhone",
+        "services",
+        "totalPriceAMD",
+        "totalDurationMin",
+        "date",
+        "time",
+        "status",
+        "createdAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/settings/profile": {
+      "schema": { "$ref": "#/entities/ProfileAndScheduleSettings" },
+      "description": "Artist profile and working schedule configuration."
+    },
+    "/services/{serviceId}": {
+      "schema": { "$ref": "#/entities/NailService" },
+      "description": "Anahit's nail services catalog."
+    },
+    "/bookedSlots/{slotId}": {
+      "schema": { "$ref": "#/entities/BookedSlot" },
+      "description": "Non-PII occupied time slots checked by the public booking page."
+    },
+    "/appointments/{appointmentId}": {
+      "schema": { "$ref": "#/entities/Appointment" },
+      "description": "Private customer bookings visible only to authenticated admin."
+    }
+  }
+}

@@ -1,0 +1,152 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isAdmin() {
+      return request.auth != null && request.auth.token.firebase.sign_in_provider != 'anonymous';
+    }
+
+    function isValidSettingsProfile(data) {
+      return data.keys().hasAll(['profile', 'schedule', 'updatedAt'])
+        && data.keys().hasOnly(['profile', 'schedule', 'updatedAt'])
+        && data.profile is map
+        && data.profile.keys().hasAll(['name', 'instagram', 'photoUrl', 'studioAddress', 'bio', 'contactInfo'])
+        && data.profile.keys().hasOnly(['name', 'instagram', 'photoUrl', 'studioAddress', 'bio', 'contactInfo'])
+        && data.profile.name is string && data.profile.name.size() >= 1 && data.profile.name.size() <= 80
+        && data.profile.instagram is string && data.profile.instagram.size() <= 64
+        && data.profile.photoUrl is string && data.profile.photoUrl.size() <= 500000
+        && data.profile.studioAddress is string && data.profile.studioAddress.size() <= 160
+        && data.profile.bio is string && data.profile.bio.size() <= 600
+        && data.profile.contactInfo is string && data.profile.contactInfo.size() <= 64
+        && data.schedule is map
+        && data.schedule.keys().hasAll(['workingDays', 'timeSlots', 'blockedDates'])
+        && data.schedule.keys().hasOnly(['workingDays', 'timeSlots', 'blockedDates'])
+        && data.schedule.workingDays is list && data.schedule.workingDays.size() == 7
+        && data.schedule.timeSlots is list && data.schedule.timeSlots.size() <= 40
+        && data.schedule.blockedDates is list && data.schedule.blockedDates.size() <= 366
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidService(data) {
+      return data.keys().hasAll(['name', 'priceAMD', 'durationMin'])
+        && data.keys().hasOnly(['name', 'priceAMD', 'durationMin', 'order', 'createdAt'])
+        && data.name is string && data.name.size() >= 2 && data.name.size() <= 120
+        && data.priceAMD is int && data.priceAMD >= 0 && data.priceAMD <= 10000000
+        && data.durationMin is int && data.durationMin >= 10 && data.durationMin <= 480;
+    }
+
+    function isValidBookedSlot(data) {
+      return data.keys().hasAll(['date', 'time', 'totalDurationMin', 'status', 'createdAt'])
+        && data.keys().hasOnly(['date', 'time', 'totalDurationMin', 'status', 'createdAt'])
+        && data.date is string && data.date.size() == 10 && data.date.matches('^\\d{4}-\\d{2}-\\d{2}$')
+        && data.time is string && data.time.size() == 5 && data.time.matches('^\\d{2}:\\d{2}$')
+        && data.totalDurationMin is int && data.totalDurationMin >= 10 && data.totalDurationMin <= 480
+        && data.status in ['confirmed', 'cancelled']
+        && data.createdAt is timestamp;
+    }
+
+    function isValidAppointment(data) {
+      return data.keys().hasAll([
+          'referenceCode',
+          'customerName',
+          'customerPhone',
+          'services',
+          'totalPriceAMD',
+          'totalDurationMin',
+          'date',
+          'time',
+          'status',
+          'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'referenceCode',
+          'customerName',
+          'customerPhone',
+          'customerInstagram',
+          'services',
+          'totalPriceAMD',
+          'totalDurationMin',
+          'date',
+          'time',
+          'status',
+          'createdAt'
+        ])
+        && data.referenceCode is string && data.referenceCode.size() >= 3 && data.referenceCode.size() <= 20
+        && data.customerName is string && data.customerName.size() >= 2 && data.customerName.size() <= 120
+        && data.customerPhone is string && data.customerPhone.size() >= 6 && data.customerPhone.size() <= 32
+        && (!data.keys().hasAny(['customerInstagram']) || (data.customerInstagram is string && data.customerInstagram.size() <= 64))
+        && data.services is list && data.services.size() >= 1 && data.services.size() <= 20
+        && data.services[0] is map
+        && data.totalPriceAMD is int && data.totalPriceAMD >= 0 && data.totalPriceAMD <= 10000000
+        && data.totalDurationMin is int && data.totalDurationMin >= 10 && data.totalDurationMin <= 480
+        && data.date is string && data.date.size() == 10 && data.date.matches('^\\d{4}-\\d{2}-\\d{2}$')
+        && data.time is string && data.time.size() == 5 && data.time.matches('^\\d{2}:\\d{2}$')
+        && data.status in ['confirmed', 'cancelled']
+        && data.createdAt is timestamp;
+    }
+
+    // Artist profile and schedule settings
+    match /settings/profile {
+      allow get: if true;
+      allow list: if false;
+      allow create, update: if isAdmin() && isValidSettingsProfile(incoming());
+      allow delete: if false;
+    }
+
+    // Nail services catalog
+    match /services/{serviceId} {
+      allow get, list: if true;
+      allow create, update: if isAdmin() && isValidId(serviceId) && isValidService(incoming());
+      allow delete: if isAdmin() && isValidId(serviceId);
+    }
+
+    // Non-PII occupied time slots for public booking availability
+    match /bookedSlots/{slotId} {
+      allow get: if isValidId(slotId) && (existing().status == 'confirmed' || isAdmin());
+      allow list: if resource.data.status == 'confirmed' || isAdmin();
+      allow create: if isValidId(slotId)
+        && isValidBookedSlot(incoming())
+        && incoming().status == 'confirmed'
+        && incoming().createdAt == request.time
+        && existsAfter(/databases/$(database)/documents/appointments/$(slotId));
+      allow update: if isAdmin()
+        && isValidId(slotId)
+        && isValidBookedSlot(incoming())
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status']);
+      allow delete: if isAdmin() && isValidId(slotId);
+    }
+
+    // Private customer appointments (PII): readable and editable only by authenticated admin
+    match /appointments/{appointmentId} {
+      allow get: if isAdmin() && isValidId(appointmentId);
+      allow list: if isAdmin();
+      allow create: if isValidId(appointmentId)
+        && isValidAppointment(incoming())
+        && incoming().status == 'confirmed'
+        && incoming().createdAt == request.time
+        && existsAfter(/databases/$(database)/documents/bookedSlots/$(appointmentId));
+      allow update: if isAdmin()
+        && isValidId(appointmentId)
+        && isValidAppointment(incoming())
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status']);
+      allow delete: if isAdmin() && isValidId(appointmentId);
+    }
+  }
+}
