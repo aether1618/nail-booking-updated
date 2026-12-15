@@ -1,6 +1,7 @@
 import { getMessaging, getToken, isSupported, MessagePayload, onMessage } from 'firebase/messaging';
+import { getStoredLanguage, Language, translations } from '../i18n/translations';
 import { Appointment, ArtistProfile } from '../types/booking';
-import { formatArmenianDate } from '../utils/yerevanTime';
+import { formatDateLocalized } from '../utils/yerevanTime';
 import { app } from './firebase';
 
 export const OWNER_VAPID_KEY =
@@ -62,13 +63,15 @@ export async function showNativeNotification(
 
 export async function notifyCustomerBookingConfirmed(
   appointment: Appointment,
-  profile: ArtistProfile
+  profile: ArtistProfile,
+  lang: Language = getStoredLanguage()
 ): Promise<void> {
+  const t = translations[lang].notifications;
   const serviceNames = appointment.services.map((s) => s.name).join(', ');
-  const formattedDate = formatArmenianDate(appointment.date);
+  const formattedDate = formatDateLocalized(appointment.date, lang);
 
-  await showNativeNotification(`Գրանցումը հաստատված է · ${profile.name}`, {
-    body: `${formattedDate}, ժամը ${appointment.time} — ${serviceNames}`,
+  await showNativeNotification(t.customerConfirmedTitle(profile.name), {
+    body: t.customerConfirmedBody(formattedDate, appointment.time, serviceNames),
     tag: `booking-confirmed-${appointment.id}`,
   });
 }
@@ -116,14 +119,18 @@ export function playGentleChime(): void {
   }
 }
 
-export async function notifyOwnerNewAppointment(appointment: Appointment): Promise<void> {
+export async function notifyOwnerNewAppointment(
+  appointment: Appointment,
+  lang: Language = getStoredLanguage()
+): Promise<void> {
   playGentleChime();
 
+  const t = translations[lang].notifications;
   const serviceNames = appointment.services.map((s) => s.name).join(', ');
-  const formattedDate = formatArmenianDate(appointment.date);
+  const formattedDate = formatDateLocalized(appointment.date, lang);
 
-  await showNativeNotification(`Նոր գրանցում · ${appointment.customerName}`, {
-    body: `${formattedDate}, ${appointment.time} — ${serviceNames}`,
+  await showNativeNotification(t.ownerNewTitle(appointment.customerName), {
+    body: t.ownerNewBody(formattedDate, appointment.time, serviceNames),
     tag: `owner-appointment-${appointment.id}`,
   });
 }
@@ -134,11 +141,15 @@ export interface EnablePushResult {
   error?: string;
 }
 
-export async function enableOwnerWebPushToken(): Promise<EnablePushResult> {
+export async function enableOwnerWebPushToken(
+  lang: Language = getStoredLanguage()
+): Promise<EnablePushResult> {
+  const t = translations[lang].notifications;
+
   if (typeof window === 'undefined' || !('Notification' in window)) {
     return {
       ok: false,
-      error: 'Այս դիտարկիչը չի աջակցում ծանուցումները։',
+      error: t.unsupportedBrowser,
     };
   }
 
@@ -146,7 +157,7 @@ export async function enableOwnerWebPushToken(): Promise<EnablePushResult> {
   if (!supported || !('serviceWorker' in navigator)) {
     return {
       ok: false,
-      error: 'Այս դիտարկիչը չի աջակցում Firebase Web Push ծանուցումները։',
+      error: t.unsupportedPush,
     };
   }
 
@@ -154,8 +165,7 @@ export async function enableOwnerWebPushToken(): Promise<EnablePushResult> {
   if (permission !== 'granted') {
     return {
       ok: false,
-      error:
-        'Ծանուցումների թույլտվությունը մերժված է։ Թույլատրեք ծանուցումները դիտարկիչի կարգավորումներում և փորձեք կրկին։',
+      error: t.permissionDenied,
     };
   }
 
@@ -172,7 +182,7 @@ export async function enableOwnerWebPushToken(): Promise<EnablePushResult> {
     if (!token) {
       return {
         ok: false,
-        error: 'Չհաջողվեց ստանալ FCM ծանուցման բանալին։ Փորձեք կրկին։',
+        error: t.tokenError,
       };
     }
 
@@ -180,7 +190,7 @@ export async function enableOwnerWebPushToken(): Promise<EnablePushResult> {
   } catch {
     return {
       ok: false,
-      error: 'Չհաջողվեց միացնել Web Push ծանուցումները։ Ստուգեք կապը և փորձեք կրկին։',
+      error: t.pushSetupError,
     };
   }
 }

@@ -1,6 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import { signInWithEmailAndPassword, signOut, User as FirebaseUser } from 'firebase/auth';
 import { AlertCircle, ArrowLeft, Eye, EyeOff, Lock, LogIn, ShieldAlert, X } from 'lucide-react';
+import { useLanguage } from '../i18n/LanguageContext';
+import { TranslationDictionary } from '../i18n/translations';
 import { auth } from '../services/firebase';
 
 interface AdminAuthGateProps {
@@ -13,27 +15,27 @@ interface AdminAuthGateProps {
   onLoginSuccess?: () => void;
 }
 
-function mapFirebaseAuthError(err: unknown): string {
+function mapFirebaseAuthError(err: unknown, t: TranslationDictionary): string {
   const code =
     err && typeof err === 'object' && 'code' in err ? String((err as { code: unknown }).code) : '';
 
   switch (code) {
     case 'auth/invalid-email':
-      return 'Խնդրում ենք մուտքագրել վավեր էլ. փոստի հասցե։';
+      return t.auth.errors.invalidEmail;
     case 'auth/user-disabled':
-      return 'Այս հաշիվը արգելափակված է։';
+      return t.auth.errors.userDisabled;
     case 'auth/user-not-found':
     case 'auth/wrong-password':
     case 'auth/invalid-credential':
-      return 'Սխալ էլ. փոստ կամ գաղտնաբառ։ Ստուգեք տվյալները և փորձեք կրկին։';
+      return t.auth.errors.invalidCredential;
     case 'auth/too-many-requests':
-      return 'Չափազանց շատ անհաջող փորձեր։ Խնդրում ենք փորձել մի փոքր ուշ։';
+      return t.auth.errors.tooManyRequests;
     case 'auth/network-request-failed':
-      return 'Ցանցային խնդիր։ Ստուգեք ինտերնետ կապը և փորձեք կրկին։';
+      return t.auth.errors.networkFailed;
     case 'auth/operation-not-allowed':
-      return 'Էլ. փոստով և գաղտնաբառով մուտքը դեռ միացված չէ Firebase-ում։';
+      return t.auth.errors.operationNotAllowed;
     default:
-      return 'Չհաջողվեց մուտք գործել։ Խնդրում ենք ստուգել տվյալները և փորձել կրկին։';
+      return t.auth.errors.generic;
   }
 }
 
@@ -46,6 +48,7 @@ export const AdminAuthGate: React.FC<AdminAuthGateProps> = ({
   onClose,
   onLoginSuccess,
 }) => {
+  const { t } = useLanguage();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
@@ -70,7 +73,7 @@ export const AdminAuthGate: React.FC<AdminAuthGateProps> = ({
 
     const cleanEmail = email.trim();
     if (!cleanEmail || !password) {
-      setAuthError('Խնդրում ենք լրացնել էլ. փոստը և գաղտնաբառը։');
+      setAuthError(t.auth.missingFields);
       return;
     }
 
@@ -79,7 +82,7 @@ export const AdminAuthGate: React.FC<AdminAuthGateProps> = ({
       await signInWithEmailAndPassword(auth, cleanEmail, password);
       onLoginSuccess?.();
     } catch (err) {
-      setAuthError(mapFirebaseAuthError(err));
+      setAuthError(mapFirebaseAuthError(err, t));
     } finally {
       setSigningIn(false);
     }
@@ -101,7 +104,7 @@ export const AdminAuthGate: React.FC<AdminAuthGateProps> = ({
         <button
           type="button"
           onClick={onClose}
-          aria-label="Փակել մուտքի պատուհանը"
+          aria-label={t.auth.closeAria}
           className="absolute right-4 top-4 w-9 h-9 rounded-xl text-slate-400 hover:text-[#0F172A] hover:bg-slate-100 flex items-center justify-center transition-colors cursor-pointer"
         >
           <X className="w-5 h-5" />
@@ -112,42 +115,36 @@ export const AdminAuthGate: React.FC<AdminAuthGateProps> = ({
         <div className="w-14 h-14 rounded-2xl bg-[#0F172A] text-[#FACC15] flex items-center justify-center mx-auto">
           <ShieldAlert className="w-7 h-7" />
         </div>
-        <h1 className="text-2xl font-extrabold text-[#0F172A]">Մասնագետի մուտք</h1>
-        <p className="text-sm text-slate-600 leading-relaxed">
-          Մուտք գործեք Ձեր Firebase էլ. փոստով և գաղտնաբառով՝ ծառայությունները, գրաֆիկը և
-          գրանցումները կառավարելու համար։
-        </p>
+        <h1 className="text-2xl font-extrabold text-[#0F172A]">{t.auth.title}</h1>
+        <p className="text-sm text-slate-600 leading-relaxed">{t.auth.subtitle}</p>
       </div>
 
       {!authReady ? (
         <div className="py-4 text-center text-xs font-semibold text-slate-500">
-          Ստուգվում է մուտքի կարգավիճակը...
+          {t.auth.checkingStatus}
         </div>
       ) : authUser && !isAuthorizedAdmin ? (
         <div className="space-y-4">
           <div className="p-4 rounded-2xl bg-rose-50 border border-rose-200 text-xs text-rose-800 space-y-1.5 leading-relaxed">
             <div className="font-bold flex items-center gap-1.5">
               <AlertCircle className="w-4 h-4 shrink-0" />
-              <span>Մուտքը մերժված է</span>
+              <span>{t.auth.deniedTitle}</span>
             </div>
-            <p>
-              Անանուն կամ չհաստատված սեսիայով ադմին վահանակը հասանելի չէ։ Խնդրում ենք դուրս գալ և
-              մուտք գործել սեփականատիրոջ հաշվով։
-            </p>
+            <p>{t.auth.deniedBody}</p>
           </div>
           <button
             type="button"
             onClick={handleSignOutOther}
             className="w-full min-h-[48px] px-5 py-3 rounded-xl bg-[#0F172A] hover:bg-slate-800 text-white font-bold text-sm transition-colors cursor-pointer"
           >
-            Դուրս գալ և փոխել հաշիվը
+            {t.auth.signOutSwitch}
           </button>
         </div>
       ) : (
         <form onSubmit={handleSubmit} className="space-y-4" noValidate>
           <div className="space-y-1.5">
             <label htmlFor="admin-email" className="block text-xs font-bold text-slate-700">
-              Էլ. փոստ
+              {t.auth.emailLabel}
             </label>
             <input
               id="admin-email"
@@ -166,7 +163,7 @@ export const AdminAuthGate: React.FC<AdminAuthGateProps> = ({
 
           <div className="space-y-1.5">
             <label htmlFor="admin-password" className="block text-xs font-bold text-slate-700">
-              Գաղտնաբառ
+              {t.auth.passwordLabel}
             </label>
             <div className="relative">
               <input
@@ -178,13 +175,13 @@ export const AdminAuthGate: React.FC<AdminAuthGateProps> = ({
                   setPassword(e.target.value);
                   setAuthError('');
                 }}
-                placeholder="Մուտքագրեք գաղտնաբառը"
+                placeholder={t.auth.passwordPlaceholder}
                 className="w-full min-h-[46px] pl-4 pr-11 py-2.5 rounded-xl border border-slate-200 text-sm text-[#0F172A] focus:outline-none focus:ring-2 focus:ring-[#FF5A5F]"
               />
               <button
                 type="button"
                 onClick={() => setShowPassword((prev) => !prev)}
-                aria-label={showPassword ? 'Թաքցնել գաղտնաբառը' : 'Ցուցադրել գաղտնաբառը'}
+                aria-label={showPassword ? t.auth.hidePasswordAria : t.auth.showPasswordAria}
                 className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 p-1 cursor-pointer"
               >
                 {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
@@ -205,12 +202,12 @@ export const AdminAuthGate: React.FC<AdminAuthGateProps> = ({
             className="w-full min-h-[48px] px-5 py-3 rounded-xl bg-[#FF5A5F] hover:bg-[#E14A4F] disabled:opacity-60 text-white font-bold text-sm inline-flex items-center justify-center gap-2 transition-colors shadow-sm cursor-pointer"
           >
             <LogIn className="w-4 h-4" />
-            <span>{signingIn ? 'Մուտք գործելիս...' : 'Մուտք գործել'}</span>
+            <span>{signingIn ? t.auth.signingIn : t.auth.signIn}</span>
           </button>
 
           <div className="flex items-center justify-center gap-1.5 text-[11px] text-slate-400 pt-1">
             <Lock className="w-3 h-3" />
-            <span>Պաշտպանված է Firebase Authentication-ով</span>
+            <span>{t.auth.protectedByFirebase}</span>
           </div>
         </form>
       )}
@@ -222,7 +219,7 @@ export const AdminAuthGate: React.FC<AdminAuthGateProps> = ({
           className="w-full min-h-[44px] px-5 py-2.5 rounded-xl border border-slate-200 hover:bg-slate-50 text-[#0F172A] font-semibold text-xs sm:text-sm inline-flex items-center justify-center gap-2 transition-colors cursor-pointer"
         >
           <ArrowLeft className="w-4 h-4" />
-          <span>Վերադառնալ գրանցման էջ</span>
+          <span>{t.auth.backToBooking}</span>
         </button>
       )}
     </div>
@@ -233,7 +230,7 @@ export const AdminAuthGate: React.FC<AdminAuthGateProps> = ({
       <div
         role="dialog"
         aria-modal="true"
-        aria-label="Մասնագետի մուտք"
+        aria-label={t.auth.title}
         onClick={onClose}
         className="fixed inset-0 z-50 bg-[#0F172A]/65 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto"
       >

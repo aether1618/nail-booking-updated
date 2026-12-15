@@ -18,6 +18,7 @@ import {
   writeBatch,
 } from 'firebase/firestore';
 import { createInitialStudioState } from '../data/initialData';
+import { getStoredLanguage, translations } from '../i18n/translations';
 import {
   Appointment,
   AppointmentStatus,
@@ -33,8 +34,9 @@ import { auth, db } from './firebase';
 let seedAttemptedUnauthenticated = false;
 let seedAttemptedAuthenticated = false;
 
-export const FIRESTORE_PERMISSION_ERROR_MESSAGE =
-  'Firestore-ի թույլտվությունները բավարար չեն։ Firebase Console-ում (aether-f14f1) հրապարակեք firestore.rules կանոնները։';
+function repoStrings() {
+  return translations[getStoredLanguage()].repository;
+}
 
 function timestampToISO(val: unknown): string {
   if (val instanceof Timestamp) {
@@ -51,13 +53,14 @@ export function isPermissionDeniedError(error: unknown): boolean {
   return (
     code === 'permission-denied' ||
     msg.includes('Missing or insufficient permissions') ||
-    msg.includes('Firestore-ի թույլտվությունները')
+    msg.includes(translations.hy.repository.permissionError) ||
+    msg.includes(translations.ru.repository.permissionError)
   );
 }
 
 function toUserFriendlyFirestoreError(error: unknown, fallbackMessage: string): Error {
   if (isPermissionDeniedError(error)) {
-    return new Error(FIRESTORE_PERMISSION_ERROR_MESSAGE);
+    return new Error(repoStrings().permissionError);
   }
   return new Error(fallbackMessage);
 }
@@ -129,10 +132,7 @@ export const bookingRepository = {
         updatedAt: serverTimestamp(),
       });
     } catch (error) {
-      throw toUserFriendlyFirestoreError(
-        error,
-        'Չհաջողվեց պահպանել տվյալները։ Ստուգեք կապը և փորձեք կրկին։'
-      );
+      throw toUserFriendlyFirestoreError(error, repoStrings().saveSettingsError);
     }
   },
 
@@ -151,10 +151,7 @@ export const bookingRepository = {
         { merge: true }
       );
     } catch (error) {
-      throw toUserFriendlyFirestoreError(
-        error,
-        'Չհաջողվեց պահպանել ծանուցումների կարգավորումը Firestore-ում։'
-      );
+      throw toUserFriendlyFirestoreError(error, repoStrings().savePushTokenError);
     }
   },
 
@@ -252,10 +249,7 @@ export const bookingRepository = {
         createdAt: serverTimestamp(),
       });
     } catch (error) {
-      throw toUserFriendlyFirestoreError(
-        error,
-        'Չհաջողվեց ավելացնել ծառայությունը։ Ստուգեք կապը և փորձեք կրկին։'
-      );
+      throw toUserFriendlyFirestoreError(error, repoStrings().addServiceError);
     }
   },
 
@@ -270,10 +264,7 @@ export const bookingRepository = {
         durationMin: Math.round(Number(patch.durationMin)),
       });
     } catch (error) {
-      throw toUserFriendlyFirestoreError(
-        error,
-        'Չհաջողվեց թարմացնել ծառայությունը։ Ստուգեք կապը և փորձեք կրկին։'
-      );
+      throw toUserFriendlyFirestoreError(error, repoStrings().updateServiceError);
     }
   },
 
@@ -281,10 +272,7 @@ export const bookingRepository = {
     try {
       await deleteDoc(doc(db, 'services', serviceId));
     } catch (error) {
-      throw toUserFriendlyFirestoreError(
-        error,
-        'Չհաջողվեց ջնջել ծառայությունը։ Ստուգեք կապը և փորձեք կրկին։'
-      );
+      throw toUserFriendlyFirestoreError(error, repoStrings().deleteServiceError);
     }
   },
 
@@ -401,10 +389,7 @@ export const bookingRepository = {
       if (isPermissionDeniedError(error)) {
         return [];
       }
-      throw toUserFriendlyFirestoreError(
-        error,
-        'Չհաջողվեց ստուգել ազատ ժամերը։ Փորձեք կրկին։'
-      );
+      throw toUserFriendlyFirestoreError(error, repoStrings().checkSlotsError);
     }
   },
 
@@ -413,9 +398,10 @@ export const bookingRepository = {
     services: NailService[],
     schedule: ScheduleSettings
   ): Promise<CreateBookingResult> {
+    const r = repoStrings();
     const selectedServices = services.filter((s) => input.serviceIds.includes(s.id));
     if (selectedServices.length === 0) {
-      return { ok: false, error: 'Խնդրում ենք ընտրել առնվազն մեկ ծառայություն։' };
+      return { ok: false, error: r.needServiceError };
     }
 
     const totalPriceAMD = Math.round(selectedServices.reduce((sum, s) => sum + s.priceAMD, 0));
@@ -429,10 +415,7 @@ export const bookingRepository = {
     } catch (err) {
       return {
         ok: false,
-        error:
-          err instanceof Error
-            ? err.message
-            : 'Չհաջողվեց ստուգել ազատ ժամերը։ Խնդրում ենք փորձել կրկին։',
+        error: err instanceof Error ? err.message : r.checkSlotsError,
       };
     }
 
@@ -446,8 +429,7 @@ export const bookingRepository = {
     if (!availableSlots.includes(input.time)) {
       return {
         ok: false,
-        error:
-          'Ընտրված ժամը այլևս հասանելի չէ կամ համընկնում է այլ գրանցման հետ։ Խնդրում ենք ընտրել մեկ այլ ազատ ժամ։',
+        error: r.slotUnavailableError,
       };
     }
 
@@ -496,9 +478,7 @@ export const bookingRepository = {
     } catch (error) {
       return {
         ok: false,
-        error: isPermissionDeniedError(error)
-          ? FIRESTORE_PERMISSION_ERROR_MESSAGE
-          : 'Չհաջողվեց պահպանել գրանցումը։ Խնդրում ենք ստուգել կապը և փորձել կրկին։',
+        error: isPermissionDeniedError(error) ? r.permissionError : r.saveBookingError,
       };
     }
 
@@ -526,6 +506,7 @@ export const bookingRepository = {
     appointment?: Appointment,
     schedule?: ScheduleSettings
   ): Promise<{ error?: string }> {
+    const r = repoStrings();
     if (status === 'confirmed' && appointment && schedule) {
       const liveSlots = await this.loadPublicConfirmedSlotsOnce();
       const others = liveSlots.filter((s) => s.id !== appointmentId);
@@ -537,7 +518,7 @@ export const bookingRepository = {
       );
       if (!availableSlots.includes(appointment.time)) {
         return {
-          error: 'Հնարավոր չէ հաստատել․ այդ ժամը արդեն զբաղված է կամ անցել է։',
+          error: r.restoreConflictError,
         };
       }
     }
@@ -549,10 +530,7 @@ export const bookingRepository = {
       await batch.commit();
       return {};
     } catch (error) {
-      throw toUserFriendlyFirestoreError(
-        error,
-        'Չհաջողվեց թարմացնել գրանցման կարգավիճակը։'
-      );
+      throw toUserFriendlyFirestoreError(error, r.updateStatusError);
     }
   },
 
@@ -563,10 +541,7 @@ export const bookingRepository = {
       batch.delete(doc(db, 'bookedSlots', appointmentId));
       await batch.commit();
     } catch (error) {
-      throw toUserFriendlyFirestoreError(
-        error,
-        'Չհաջողվեց ջնջել գրանցումը։'
-      );
+      throw toUserFriendlyFirestoreError(error, repoStrings().deleteBookingError);
     }
   },
 };

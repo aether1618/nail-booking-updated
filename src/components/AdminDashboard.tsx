@@ -14,6 +14,7 @@ import {
   User,
   X,
 } from 'lucide-react';
+import { useLanguage } from '../i18n/LanguageContext';
 import {
   Appointment,
   ArtistProfile,
@@ -22,8 +23,9 @@ import {
 } from '../types/booking';
 import {
   formatAMD,
-  formatArmenianDate,
-  formatDurationArmenian,
+  formatDateLocalized,
+  formatDurationLocalized,
+  getWeekdayLong,
   getYerevanNow,
   isAppointmentPast,
   timeToMinutes,
@@ -76,6 +78,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   onDeleteAppointment,
   onLogout,
 }) => {
+  const { language, t } = useLanguage();
   const { todayISO } = getYerevanNow();
   const [activeTab, setActiveTab] = useState<AdminTab>('appointments');
 
@@ -158,15 +161,15 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     if (savingService) return;
     setSrvError('');
     if (srvName.trim().length < 2) {
-      setSrvError('Մուտքագրեք ծառայության անվանումը։');
+      setSrvError(t.admin.servicesTab.validationName);
       return;
     }
     if (srvPrice < 0 || Number.isNaN(srvPrice)) {
-      setSrvError('Մուտքագրեք ճիշտ գին դրամով։');
+      setSrvError(t.admin.servicesTab.validationPrice);
       return;
     }
     if (srvDuration < 10 || srvDuration > 480) {
-      setSrvError('Տևողությունը պետք է լինի 10-ից 480 րոպե։');
+      setSrvError(t.admin.servicesTab.validationDuration);
       return;
     }
 
@@ -184,11 +187,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       }
       setSrvFormOpen(false);
     } catch (err) {
-      setSrvError(
-        err instanceof Error
-          ? err.message
-          : 'Չհաջողվեց պահպանել ծառայությունը։ Ստուգեք կապը և փորձեք կրկին։'
-      );
+      setSrvError(err instanceof Error ? err.message : t.admin.servicesTab.saveError);
     } finally {
       setSavingService(false);
     }
@@ -199,9 +198,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     try {
       await onDeleteService(serviceId);
     } catch (err) {
-      setSrvError(
-        err instanceof Error ? err.message : 'Չհաջողվեց ջնջել ծառայությունը։'
-      );
+      setSrvError(err instanceof Error ? err.message : t.admin.servicesTab.deleteError);
     }
   };
 
@@ -211,20 +208,18 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     try {
       await onSaveSchedule(nextSchedule);
     } catch (err) {
-      setScheduleError(
-        err instanceof Error ? err.message : 'Չհաջողվեց պահպանել աշխատանքային գրաֆիկը։'
-      );
+      setScheduleError(err instanceof Error ? err.message : t.admin.scheduleTab.saveError);
     }
   };
 
   const handleAddTimeSlot = async () => {
     setSlotError('');
     if (!/^\d{2}:\d{2}$/.test(newTimeSlot)) {
-      setSlotError('Ընտրեք վավեր ժամ (HH:MM)։');
+      setSlotError(t.admin.scheduleTab.slotInvalid);
       return;
     }
     if (schedule.timeSlots.includes(newTimeSlot)) {
-      setSlotError('Այս ժամը արդեն ավելացված է ցանկում։');
+      setSlotError(t.admin.scheduleTab.slotDuplicate);
       return;
     }
     const nextSlots = [...schedule.timeSlots, newTimeSlot].sort(
@@ -236,22 +231,22 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   const handleRemoveTimeSlot = async (slot: string) => {
     await persistSchedule({
       ...schedule,
-      timeSlots: schedule.timeSlots.filter((t) => t !== slot),
+      timeSlots: schedule.timeSlots.filter((item) => item !== slot),
     });
   };
 
   const handleBlockDate = async () => {
     setBlockError('');
     if (!blockDateInput) {
-      setBlockError('Ընտրեք ամսաթիվ՝ փակելու համար։');
+      setBlockError(t.admin.scheduleTab.blockPickDate);
       return;
     }
     if (blockDateInput < todayISO) {
-      setBlockError('Անցած ամսաթիվը արդեն փակ է։');
+      setBlockError(t.admin.scheduleTab.blockPastDate);
       return;
     }
     if (schedule.blockedDates.includes(blockDateInput)) {
-      setBlockError('Այս ամսաթիվը արդեն փակված է։');
+      setBlockError(t.admin.scheduleTab.blockDuplicate);
       return;
     }
     await persistSchedule({
@@ -310,19 +305,17 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       setProfileSaved(true);
       setTimeout(() => setProfileSaved(false), 2500);
     } catch (err) {
-      setProfileError(
-        err instanceof Error ? err.message : 'Չհաջողվեց պահպանել փոփոխությունները։'
-      );
+      setProfileError(err instanceof Error ? err.message : t.admin.profileTab.saveError);
     } finally {
       setSavingProfile(false);
     }
   };
 
   const tabs: { id: AdminTab; label: string; icon: React.ReactNode }[] = [
-    { id: 'appointments', label: 'Գրանցումներ', icon: <Calendar className="w-4 h-4" /> },
-    { id: 'services', label: 'Ծառայություններ', icon: <Scissors className="w-4 h-4" /> },
-    { id: 'schedule', label: 'Աշխատանքային գրաֆիկ', icon: <Clock className="w-4 h-4" /> },
-    { id: 'profile', label: 'Անձնական տվյալներ', icon: <User className="w-4 h-4" /> },
+    { id: 'appointments', label: t.admin.tabs.appointments, icon: <Calendar className="w-4 h-4" /> },
+    { id: 'services', label: t.admin.tabs.services, icon: <Scissors className="w-4 h-4" /> },
+    { id: 'schedule', label: t.admin.tabs.schedule, icon: <Clock className="w-4 h-4" /> },
+    { id: 'profile', label: t.admin.tabs.profile, icon: <User className="w-4 h-4" /> },
   ];
 
   return (
@@ -333,9 +326,11 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           <div className="space-y-1">
             <div className="inline-flex items-center gap-1.5 text-xs font-bold text-[#FACC15]">
               <Lock className="w-3.5 h-3.5" />
-              <span>Ադմինիստրատորի վահանակ · {profile.name}</span>
+              <span>
+                {t.admin.badgePrefix} {profile.name}
+              </span>
             </div>
-            <h1 className="text-2xl font-extrabold">Սրահի կառավարում</h1>
+            <h1 className="text-2xl font-extrabold">{t.admin.heading}</h1>
           </div>
 
           <div className="flex flex-wrap items-center gap-2.5">
@@ -344,7 +339,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               onClick={onLogout}
               className="min-h-[40px] px-4 py-2 rounded-xl bg-[#FF5A5F] hover:bg-[#E14A4F] text-xs font-bold text-white cursor-pointer"
             >
-              Դուրս գալ
+              {t.admin.logout}
             </button>
           </div>
         </div>
@@ -367,12 +362,12 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             </div>
             <div className="space-y-0.5">
               <div className="text-sm font-extrabold text-[#0F172A]">
-                Նոր գրանցումների ծանուցումներ
+                {t.admin.notifications.title}
               </div>
               <p className="text-xs text-slate-600">
                 {ownerPushEnabled
-                  ? 'Push ծանուցումները միացված են այս սարքի համար․ նոր գրանցման դեպքում կստանաք ազդանշան նույնիսկ փակ ներդիրի դեպքում։'
-                  : 'Միացրեք ծանուցումները՝ նոր գրանցման դեպքում անմիջապես ձայնային ազդանշան և Push ծանուցում ստանալու համար։'}
+                  ? t.admin.notifications.enabledDescription
+                  : t.admin.notifications.disabledDescription}
               </p>
               {pushSuccessMsg && (
                 <p className="text-xs font-bold text-emerald-700 pt-1">{pushSuccessMsg}</p>
@@ -394,7 +389,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               try {
                 const res = await onEnableOwnerPush();
                 if (res.ok) {
-                  setPushSuccessMsg('Նոր գրանցումների ծանուցումները հաջողությամբ միացված են։');
+                  setPushSuccessMsg(t.admin.notifications.successMsg);
                 } else if (res.error) {
                   setPushErrorMsg(res.error);
                 }
@@ -410,9 +405,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           >
             <Bell className="w-4 h-4" />
             <span>
-              {enablingPush
-                ? 'Միացվում է...'
-                : 'Միացնել նոր գրանցումների ծանուցումները'}
+              {enablingPush ? t.admin.notifications.enabling : t.admin.notifications.enableBtn}
             </span>
           </button>
         </div>
@@ -423,9 +416,12 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             <div className="flex items-center gap-3">
               <BellRing className="w-5 h-5 text-emerald-600 shrink-0" />
               <div>
-                <span className="font-extrabold">Նոր գրանցում՝ {liveNewAppointmentAlert.customerName}</span>{' '}
+                <span className="font-extrabold">
+                  {t.admin.notifications.liveAlertPrefix} {liveNewAppointmentAlert.customerName}
+                </span>{' '}
                 <span className="text-emerald-800 tabular-nums">
-                  ({formatArmenianDate(liveNewAppointmentAlert.date)} · {liveNewAppointmentAlert.time})
+                  ({formatDateLocalized(liveNewAppointmentAlert.date, language)} ·{' '}
+                  {liveNewAppointmentAlert.time})
                 </span>
               </div>
             </div>
@@ -433,7 +429,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               <button
                 type="button"
                 onClick={onDismissLiveAlert}
-                aria-label="Փակել ծանուցումը"
+                aria-label={t.admin.notifications.dismissAlertAria}
                 className="text-emerald-700 hover:text-emerald-950 p-1 cursor-pointer"
               >
                 <X className="w-4 h-4" />
@@ -447,11 +443,13 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           <div className="p-4 rounded-2xl bg-amber-50 border border-amber-200 text-xs text-amber-900 flex items-start gap-3 leading-relaxed">
             <AlertCircle className="w-5 h-5 text-amber-600 shrink-0 mt-0.5" />
             <div className="space-y-1">
-              <div className="font-bold">Անհրաժեշտ է թարմացնել Firestore կանոնները (aether-f14f1)</div>
+              <div className="font-bold">{t.admin.permissionWarning.title}</div>
               <p>
-                Cloud Firestore-ը մերժել է հարցումը՝ թույլտվությունների պակասի պատճառով։ Firebase
-                Console-ում (<span className="font-semibold">Firestore Database → Rules</span>)
-                հրապարակեք նախագծի <span className="font-semibold">firestore.rules</span> կանոնները։
+                {t.admin.permissionWarning.body1}
+                <span className="font-semibold">Firestore Database → Rules</span>
+                {t.admin.permissionWarning.body2}
+                <span className="font-semibold">firestore.rules</span>
+                {t.admin.permissionWarning.body3}
               </p>
             </div>
           </div>
@@ -460,19 +458,19 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
         {/* KPI Cards */}
         <div className="grid grid-cols-3 gap-3 sm:gap-4">
           <div className="bg-white rounded-2xl border border-slate-200/90 p-4">
-            <div className="text-[11px] sm:text-xs text-slate-500">Առաջիկա այցեր</div>
+            <div className="text-[11px] sm:text-xs text-slate-500">{t.admin.kpi.upcoming}</div>
             <div className="text-2xl font-extrabold text-[#0F172A] tabular-nums mt-1">
               {stats.confirmedUpcoming}
             </div>
           </div>
           <div className="bg-white rounded-2xl border border-slate-200/90 p-4">
-            <div className="text-[11px] sm:text-xs text-slate-500">Ընդհանուր հաստատված</div>
+            <div className="text-[11px] sm:text-xs text-slate-500">{t.admin.kpi.confirmed}</div>
             <div className="text-2xl font-extrabold text-emerald-700 tabular-nums mt-1">
               {stats.confirmedAll}
             </div>
           </div>
           <div className="bg-white rounded-2xl border border-slate-200/90 p-4">
-            <div className="text-[11px] sm:text-xs text-slate-500">Չեղարկված</div>
+            <div className="text-[11px] sm:text-xs text-slate-500">{t.admin.kpi.cancelled}</div>
             <div className="text-2xl font-extrabold text-rose-600 tabular-nums mt-1">
               {stats.cancelledAll}
             </div>
@@ -481,19 +479,19 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
         {/* Tabs */}
         <div className="flex items-center gap-2 overflow-x-auto pb-1">
-          {tabs.map((t) => (
+          {tabs.map((tab) => (
             <button
-              key={t.id}
+              key={tab.id}
               type="button"
-              onClick={() => setActiveTab(t.id)}
+              onClick={() => setActiveTab(tab.id)}
               className={`min-h-[44px] px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold inline-flex items-center gap-2 whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
-                activeTab === t.id
+                activeTab === tab.id
                   ? 'bg-[#0F172A] text-white'
                   : 'bg-white border border-slate-200 text-slate-700 hover:border-[#FF5A5F]'
               }`}
             >
-              {t.icon}
-              <span>{t.label}</span>
+              {tab.icon}
+              <span>{tab.label}</span>
             </button>
           ))}
         </div>
@@ -503,17 +501,17 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           <div className="bg-white rounded-3xl border border-slate-200/90 p-5 sm:p-6 space-y-5">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div>
-                <h2 className="text-lg font-extrabold text-[#0F172A]">Բոլոր գրանցումները</h2>
-                <p className="text-xs text-slate-500">
-                  Չեղարկված գրանցման ժամանակահատվածը անմիջապես նորից ազատվում է հաճախորդների համար։
-                </p>
+                <h2 className="text-lg font-extrabold text-[#0F172A]">
+                  {t.admin.appointmentsTab.heading}
+                </h2>
+                <p className="text-xs text-slate-500">{t.admin.appointmentsTab.subtitle}</p>
               </div>
               <div className="flex items-center gap-1 p-1 bg-slate-100 rounded-xl w-fit">
                 {[
-                  { id: 'all' as const, label: 'Բոլորը' },
-                  { id: 'upcoming' as const, label: 'Առաջիկա' },
-                  { id: 'past' as const, label: 'Անցած' },
-                  { id: 'cancelled' as const, label: 'Չեղարկված' },
+                  { id: 'all' as const, label: t.admin.appointmentsTab.filters.all },
+                  { id: 'upcoming' as const, label: t.admin.appointmentsTab.filters.upcoming },
+                  { id: 'past' as const, label: t.admin.appointmentsTab.filters.past },
+                  { id: 'cancelled' as const, label: t.admin.appointmentsTab.filters.cancelled },
                 ].map((f) => (
                   <button
                     key={f.id}
@@ -541,7 +539,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
             {filteredAppointments.length === 0 ? (
               <div className="py-12 text-center text-sm font-medium text-slate-500">
-                Դեռ գրանցումներ չկան
+                {t.admin.appointmentsTab.empty}
               </div>
             ) : (
               <div className="space-y-3">
@@ -579,19 +577,19 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                             >
                               ·{' '}
                               {isCancelled
-                                ? 'Չեղարկված'
+                                ? t.admin.appointmentsTab.statusCancelled
                                 : past
-                                ? 'Ավարտված / անցած'
-                                : 'Հաստատված'}
+                                ? t.admin.appointmentsTab.statusPast
+                                : t.admin.appointmentsTab.statusConfirmed}
                             </span>
                           </div>
 
                           <div className="text-xs text-slate-600 flex flex-wrap gap-x-3 gap-y-1 tabular-nums">
                             <span className="font-bold text-[#0F172A]">
-                              {formatArmenianDate(apt.date)} · {apt.time}
+                              {formatDateLocalized(apt.date, language)} · {apt.time}
                             </span>
                             <span>·</span>
-                            <span>{formatDurationArmenian(apt.totalDurationMin)}</span>
+                            <span>{formatDurationLocalized(apt.totalDurationMin, language)}</span>
                             <span>·</span>
                             <span>{apt.customerPhone}</span>
                             {apt.customerInstagram && (
@@ -621,12 +619,12 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                                   try {
                                     await onCancelAppointment(apt.id);
                                   } catch {
-                                    setAptActionError('Չհաջողվեց չեղարկել գրանցումը։');
+                                    setAptActionError(t.admin.appointmentsTab.cancelError);
                                   }
                                 }}
                                 className="min-h-[38px] px-3.5 py-1.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-bold cursor-pointer"
                               >
-                                Չեղարկել գրանցումը
+                                {t.admin.appointmentsTab.cancelBtn}
                               </button>
                             ) : (
                               <button
@@ -638,7 +636,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                                 }}
                                 className="min-h-[38px] px-3.5 py-1.5 rounded-xl bg-white border border-slate-200 hover:border-[#0F172A] text-[#0F172A] text-xs font-bold cursor-pointer"
                               >
-                                Հաստատել
+                                {t.admin.appointmentsTab.confirmBtn}
                               </button>
                             )}
 
@@ -649,10 +647,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                                 try {
                                   await onDeleteAppointment(apt.id);
                                 } catch {
-                                  setAptActionError('Չհաջողվեց ջնջել գրանցումը։');
+                                  setAptActionError(t.admin.appointmentsTab.deleteError);
                                 }
                               }}
-                              aria-label={`Ջնջել ${apt.customerName} գրանցումը`}
+                              aria-label={t.admin.appointmentsTab.deleteAria(apt.customerName)}
                               className="min-h-[38px] px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-rose-100 text-slate-600 hover:text-rose-700 cursor-pointer transition-colors"
                             >
                               <Trash2 className="w-4 h-4" />
@@ -673,10 +671,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           <div className="bg-white rounded-3xl border border-slate-200/90 p-5 sm:p-6 space-y-5">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div>
-                <h2 className="text-lg font-extrabold text-[#0F172A]">Ծառայությունների կառավարում</h2>
-                <p className="text-xs text-slate-500">
-                  Ավելացրեք, խմբագրեք կամ ջնջեք ծառայությունները, գները և տևողությունը։
-                </p>
+                <h2 className="text-lg font-extrabold text-[#0F172A]">
+                  {t.admin.servicesTab.heading}
+                </h2>
+                <p className="text-xs text-slate-500">{t.admin.servicesTab.subtitle}</p>
               </div>
               <button
                 type="button"
@@ -684,7 +682,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 className="min-h-[42px] px-4 py-2 rounded-xl bg-[#FF5A5F] hover:bg-[#E14A4F] text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer self-start"
               >
                 <Plus className="w-4 h-4" />
-                <span>Ավելացնել ծառայություն</span>
+                <span>{t.admin.servicesTab.addBtn}</span>
               </button>
             </div>
 
@@ -694,22 +692,28 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 className="p-5 rounded-2xl bg-[#FFF8F3] border border-slate-200 space-y-4"
               >
                 <div className="text-sm font-bold text-[#0F172A]">
-                  {editingServiceId ? 'Խմբագրել ծառայությունը' : 'Նոր ծառայություն'}
+                  {editingServiceId
+                    ? t.admin.servicesTab.editTitle
+                    : t.admin.servicesTab.createTitle}
                 </div>
 
                 <div className="grid sm:grid-cols-3 gap-3">
                   <div className="space-y-1 sm:col-span-1">
-                    <label className="text-[11px] font-bold text-slate-600">Անվանում</label>
+                    <label className="text-[11px] font-bold text-slate-600">
+                      {t.admin.servicesTab.nameLabel}
+                    </label>
                     <input
                       type="text"
                       value={srvName}
                       onChange={(e) => setSrvName(e.target.value)}
-                      placeholder="Օր.՝ Սպա մանիկյուր"
+                      placeholder={t.admin.servicesTab.namePlaceholder}
                       className="w-full min-h-[42px] px-3.5 py-2 rounded-xl border border-slate-200 bg-white text-sm"
                     />
                   </div>
                   <div className="space-y-1">
-                    <label className="text-[11px] font-bold text-slate-600">Գին (֏)</label>
+                    <label className="text-[11px] font-bold text-slate-600">
+                      {t.admin.servicesTab.priceLabel}
+                    </label>
                     <input
                       type="number"
                       min={0}
@@ -720,7 +724,9 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                     />
                   </div>
                   <div className="space-y-1">
-                    <label className="text-[11px] font-bold text-slate-600">Տևողություն (րոպե)</label>
+                    <label className="text-[11px] font-bold text-slate-600">
+                      {t.admin.servicesTab.durationLabel}
+                    </label>
                     <input
                       type="number"
                       min={10}
@@ -741,14 +747,14 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                     onClick={() => setSrvFormOpen(false)}
                     className="px-4 py-2 rounded-xl text-xs font-semibold text-slate-600 hover:bg-white cursor-pointer"
                   >
-                    Չեղարկել
+                    {t.admin.servicesTab.cancelBtn}
                   </button>
                   <button
                     type="submit"
                     disabled={savingService}
                     className="px-5 py-2 rounded-xl bg-[#0F172A] disabled:opacity-60 text-white text-xs font-bold cursor-pointer"
                   >
-                    {savingService ? 'Պահպանվում է...' : 'Պահպանել'}
+                    {savingService ? t.admin.servicesTab.savingBtn : t.admin.servicesTab.saveBtn}
                   </button>
                 </div>
               </form>
@@ -763,7 +769,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   <div>
                     <div className="font-bold text-sm text-[#0F172A]">{srv.name}</div>
                     <div className="text-xs text-slate-500 tabular-nums mt-0.5">
-                      {srv.durationMin} րոպե · {formatAMD(srv.priceAMD)}
+                      {srv.durationMin} {t.admin.servicesTab.minutesLabel} ·{' '}
+                      {formatAMD(srv.priceAMD)}
                     </div>
                   </div>
                   <div className="flex items-center gap-2">
@@ -772,12 +779,12 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                       onClick={() => openEditService(srv)}
                       className="min-h-[38px] px-3.5 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-xs font-bold text-[#0F172A] cursor-pointer"
                     >
-                      Խմբագրել
+                      {t.admin.servicesTab.editBtn}
                     </button>
                     <button
                       type="button"
                       onClick={() => handleDeleteService(srv.id)}
-                      aria-label={`Ջնջել ${srv.name}`}
+                      aria-label={t.admin.servicesTab.deleteAria(srv.name)}
                       className="min-h-[38px] px-3 py-1.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-600 cursor-pointer"
                     >
                       <Trash2 className="w-4 h-4" />
@@ -803,12 +810,9 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             <div className="bg-white rounded-3xl border border-slate-200/90 p-5 sm:p-6 space-y-4">
               <div>
                 <h2 className="text-lg font-extrabold text-[#0F172A]">
-                  Աշխատանքային օրեր և ժամեր
+                  {t.admin.scheduleTab.daysHeading}
                 </h2>
-                <p className="text-xs text-slate-500">
-                  Ընտրեք, թե շաբաթվա որ օրերն են բաց գրանցման համար և սահմանեք աշխատանքային
-                  ժամերը։
-                </p>
+                <p className="text-xs text-slate-500">{t.admin.scheduleTab.daysSubtitle}</p>
               </div>
 
               <div className="space-y-2.5">
@@ -829,7 +833,9 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                         }}
                         className="w-4 h-4 accent-[#FF5A5F]"
                       />
-                      <span className="text-sm font-bold text-[#0F172A]">{day.label}</span>
+                      <span className="text-sm font-bold text-[#0F172A]">
+                        {getWeekdayLong(day.dayIndex, language) || day.label}
+                      </span>
                     </label>
 
                     {day.isOpen ? (
@@ -859,7 +865,9 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                         />
                       </div>
                     ) : (
-                      <span className="text-xs font-semibold text-slate-400">Փակ օր</span>
+                      <span className="text-xs font-semibold text-slate-400">
+                        {t.admin.scheduleTab.closedDay}
+                      </span>
                     )}
                   </div>
                 ))}
@@ -869,11 +877,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             {/* Available Start Times */}
             <div className="bg-white rounded-3xl border border-slate-200/90 p-5 sm:p-6 space-y-4">
               <div>
-                <h2 className="text-lg font-extrabold text-[#0F172A]">Գրանցման հնարավոր ժամեր</h2>
-                <p className="text-xs text-slate-500">
-                  Կարգավորեք սկզբնական ժամերը, որոնցից ընտրում է հաճախորդը (կախված ծառայության
-                  տևողությունից և զբաղվածությունից)։
-                </p>
+                <h2 className="text-lg font-extrabold text-[#0F172A]">
+                  {t.admin.scheduleTab.slotsHeading}
+                </h2>
+                <p className="text-xs text-slate-500">{t.admin.scheduleTab.slotsSubtitle}</p>
               </div>
 
               <div className="flex flex-wrap gap-2">
@@ -886,7 +893,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                     <button
                       type="button"
                       onClick={() => handleRemoveTimeSlot(slot)}
-                      aria-label={`Հեռացնել ${slot} ժամը`}
+                      aria-label={t.admin.scheduleTab.removeSlotAria(slot)}
                       className="text-slate-400 hover:text-rose-600 cursor-pointer"
                     >
                       <X className="w-3.5 h-3.5" />
@@ -911,7 +918,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   className="min-h-[42px] px-4 py-2 rounded-xl bg-[#0F172A] text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
                 >
                   <Plus className="w-4 h-4" />
-                  <span>Ավելացնել ժամ</span>
+                  <span>{t.admin.scheduleTab.addSlotBtn}</span>
                 </button>
               </div>
               {slotError && <div className="text-xs font-semibold text-rose-600">{slotError}</div>}
@@ -920,11 +927,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             {/* Block Specific Dates */}
             <div className="bg-white rounded-3xl border border-slate-200/90 p-5 sm:p-6 space-y-4">
               <div>
-                <h2 className="text-lg font-extrabold text-[#0F172A]">Փակված (ոչ աշխատանքային) օրեր</h2>
-                <p className="text-xs text-slate-500">
-                  Փակեք կոնկրետ օրեր (օր.՝ արձակուրդ կամ տոն օր), և այդ օրերը անհասանելի կդառնան
-                  օրացույցում։
-                </p>
+                <h2 className="text-lg font-extrabold text-[#0F172A]">
+                  {t.admin.scheduleTab.blockedHeading}
+                </h2>
+                <p className="text-xs text-slate-500">{t.admin.scheduleTab.blockedSubtitle}</p>
               </div>
 
               <div className="flex flex-wrap items-center gap-2">
@@ -943,13 +949,13 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   onClick={handleBlockDate}
                   className="min-h-[42px] px-4 py-2 rounded-xl bg-[#FF5A5F] hover:bg-[#E14A4F] text-white text-xs font-bold cursor-pointer"
                 >
-                  Փակել ամսաթիվը
+                  {t.admin.scheduleTab.blockDateBtn}
                 </button>
               </div>
               {blockError && <div className="text-xs font-semibold text-rose-600">{blockError}</div>}
 
               {schedule.blockedDates.length === 0 ? (
-                <div className="text-xs text-slate-400">Ներկայումս փակված օրեր չկան։</div>
+                <div className="text-xs text-slate-400">{t.admin.scheduleTab.noBlockedDates}</div>
               ) : (
                 <div className="flex flex-wrap gap-2">
                   {schedule.blockedDates.map((d) => (
@@ -957,13 +963,13 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                       key={d}
                       className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-rose-50 border border-rose-200 text-xs font-bold text-rose-800"
                     >
-                      <span>{formatArmenianDate(d)}</span>
+                      <span>{formatDateLocalized(d, language)}</span>
                       <button
                         type="button"
                         onClick={() => handleReopenDate(d)}
                         className="underline hover:text-rose-950 cursor-pointer"
                       >
-                        Բացել
+                        {t.admin.scheduleTab.reopenBtn}
                       </button>
                     </div>
                   ))}
@@ -981,15 +987,15 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           >
             <div className="flex items-center justify-between">
               <div>
-                <h2 className="text-lg font-extrabold text-[#0F172A]">Վարպետի պրոֆիլ</h2>
-                <p className="text-xs text-slate-500">
-                  Այստեղ խմբագրված տվյալները անմիջապես երևում են հաճախորդի էջում։
-                </p>
+                <h2 className="text-lg font-extrabold text-[#0F172A]">
+                  {t.admin.profileTab.heading}
+                </h2>
+                <p className="text-xs text-slate-500">{t.admin.profileTab.subtitle}</p>
               </div>
               {profileSaved && (
                 <span className="inline-flex items-center gap-1 text-xs font-bold text-emerald-700">
                   <Check className="w-4 h-4" />
-                  Պահպանված է
+                  {t.admin.profileTab.savedBadge}
                 </span>
               )}
             </div>
@@ -999,7 +1005,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               {profileForm.photoUrl ? (
                 <img
                   src={profileForm.photoUrl}
-                  alt="Պրոֆիլի լուսանկար"
+                  alt={t.admin.profileTab.photoAlt}
                   className="w-20 h-20 rounded-2xl object-cover shrink-0"
                 />
               ) : (
@@ -1011,7 +1017,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 <div className="flex flex-wrap items-center gap-2">
                   <label className="min-h-[38px] px-3.5 py-2 rounded-xl bg-[#0F172A] text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer">
                     <Upload className="w-3.5 h-3.5" />
-                    <span>Վերբեռնել նկար</span>
+                    <span>{t.admin.profileTab.uploadPhoto}</span>
                     <input
                       type="file"
                       accept="image/*"
@@ -1025,7 +1031,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                       onClick={() => setProfileForm((prev) => ({ ...prev, photoUrl: '' }))}
                       className="min-h-[38px] px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs font-semibold text-rose-600 cursor-pointer"
                     >
-                      Հեռացնել նկարը
+                      {t.admin.profileTab.removePhoto}
                     </button>
                   )}
                 </div>
@@ -1033,7 +1039,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   type="url"
                   value={profileForm.photoUrl.startsWith('data:') ? '' : profileForm.photoUrl}
                   onChange={(e) => setProfileForm((prev) => ({ ...prev, photoUrl: e.target.value }))}
-                  placeholder="Կամ տեղադրեք նկարի հղում (URL)"
+                  placeholder={t.admin.profileTab.photoUrlPlaceholder}
                   className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs"
                 />
               </div>
@@ -1041,7 +1047,9 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
             <div className="grid sm:grid-cols-2 gap-4">
               <div className="space-y-1">
-                <label className="text-xs font-bold text-slate-700">Անուն</label>
+                <label className="text-xs font-bold text-slate-700">
+                  {t.admin.profileTab.nameLabel}
+                </label>
                 <input
                   type="text"
                   value={profileForm.name}
@@ -1050,7 +1058,9 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 />
               </div>
               <div className="space-y-1">
-                <label className="text-xs font-bold text-slate-700">Instagram օգտանուն</label>
+                <label className="text-xs font-bold text-slate-700">
+                  {t.admin.profileTab.instagramLabel}
+                </label>
                 <input
                   type="text"
                   value={profileForm.instagram}
@@ -1061,7 +1071,9 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 />
               </div>
               <div className="space-y-1">
-                <label className="text-xs font-bold text-slate-700">Սրահի հասցե (Երևան)</label>
+                <label className="text-xs font-bold text-slate-700">
+                  {t.admin.profileTab.addressLabel}
+                </label>
                 <input
                   type="text"
                   value={profileForm.studioAddress}
@@ -1073,7 +1085,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               </div>
               <div className="space-y-1">
                 <label className="text-xs font-bold text-slate-700">
-                  Կոնտակտային հեռախոս (ըստ ցանկության)
+                  {t.admin.profileTab.contactLabel}
                 </label>
                 <input
                   type="text"
@@ -1081,14 +1093,16 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   onChange={(e) =>
                     setProfileForm((prev) => ({ ...prev, contactInfo: e.target.value }))
                   }
-                  placeholder="Օր.՝ 091 00 00 00"
+                  placeholder={t.admin.profileTab.contactPlaceholder}
                   className="w-full min-h-[44px] px-3.5 py-2 rounded-xl border border-slate-200 text-sm"
                 />
               </div>
             </div>
 
             <div className="space-y-1">
-              <label className="text-xs font-bold text-slate-700">Կենսագրություն / Նկարագրություն</label>
+              <label className="text-xs font-bold text-slate-700">
+                {t.admin.profileTab.bioLabel}
+              </label>
               <textarea
                 rows={3}
                 value={profileForm.bio}
@@ -1110,7 +1124,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 disabled={savingProfile}
                 className="min-h-[46px] px-6 py-2.5 rounded-xl bg-[#FF5A5F] hover:bg-[#E14A4F] disabled:opacity-60 text-white text-sm font-bold transition-colors cursor-pointer"
               >
-                {savingProfile ? 'Պահպանվում է...' : 'Պահպանել փոփոխությունները'}
+                {savingProfile ? t.admin.profileTab.savingBtn : t.admin.profileTab.saveBtn}
               </button>
             </div>
           </form>

@@ -10,6 +10,7 @@ import { ArtistHeader } from './components/ArtistHeader';
 import { CustomerBookingPage } from './components/CustomerBookingPage';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { createInitialStudioState } from './data/initialData';
+import { LanguageProvider, useLanguage } from './i18n/LanguageContext';
 import { bookingRepository, isPermissionDeniedError } from './services/bookingRepository';
 import { auth } from './services/firebase';
 import {
@@ -36,6 +37,12 @@ function checkIsAdminRoute(): boolean {
 }
 
 function AppContent() {
+  const { language, t } = useLanguage();
+  const languageRef = useRef(language);
+  languageRef.current = language;
+  const tRef = useRef(t);
+  tRef.current = t;
+
   const initial = useMemo(() => createInitialStudioState(), []);
   const [profile, setProfile] = useState<ArtistProfile>(initial.profile);
   const [schedule, setSchedule] = useState<ScheduleSettings>(initial.schedule);
@@ -164,7 +171,7 @@ function AppContent() {
         if (added.length > 0) {
           setLiveNewAppointmentAlert(added[0]);
           added.forEach((apt) => {
-            notifyOwnerNewAppointment(apt);
+            notifyOwnerNewAppointment(apt, languageRef.current);
           });
         }
       }
@@ -173,11 +180,11 @@ function AppContent() {
     let unsubForegroundPush = () => {};
     let disposed = false;
     subscribeForegroundPushMessages((payload) => {
-      const title = payload.notification?.title || payload.data?.title || 'Նոր գրանցում';
+      const notifCopy = tRef.current.notifications;
+      const title =
+        payload.notification?.title || payload.data?.title || notifCopy.foregroundFallbackTitle;
       const body =
-        payload.notification?.body ||
-        payload.data?.body ||
-        'Հաճախորդը նոր գրանցում է կատարել Ձեր էջում։';
+        payload.notification?.body || payload.data?.body || notifCopy.foregroundFallbackBody;
       playGentleChime();
       showNativeNotification(title, {
         body,
@@ -305,7 +312,7 @@ function AppContent() {
   };
 
   const handleEnableOwnerPush = async (): Promise<{ ok: boolean; error?: string }> => {
-    const res = await enableOwnerWebPushToken();
+    const res = await enableOwnerWebPushToken(languageRef.current);
     if (!res.ok || !res.token) {
       return { ok: false, error: res.error };
     }
@@ -316,10 +323,7 @@ function AppContent() {
     } catch (err) {
       return {
         ok: false,
-        error:
-          err instanceof Error
-            ? err.message
-            : 'Չհաջողվեց պահպանել ծանուցման թոքենը Firestore-ում։',
+        error: err instanceof Error ? err.message : tRef.current.repository.saveTokenGenericError,
       };
     }
   };
@@ -343,7 +347,7 @@ function AppContent() {
         authReady && isAuthorizedAdmin ? (
           isLoadingAdmin ? (
             <main className="flex-1 flex items-center justify-center py-20 text-sm font-semibold text-slate-500">
-              Բեռնվում են սրահի տվյալները...
+              {t.loading.admin}
             </main>
           ) : (
             <AdminDashboard
@@ -377,7 +381,7 @@ function AppContent() {
         )
       ) : isLoadingPublic ? (
         <main className="flex-1 flex items-center justify-center py-20 text-sm font-semibold text-slate-500">
-          Բեռնվում է...
+          {t.loading.public}
         </main>
       ) : (
         <>
@@ -409,7 +413,9 @@ function AppContent() {
 export default function App() {
   return (
     <ErrorBoundary>
-      <AppContent />
+      <LanguageProvider>
+        <AppContent />
+      </LanguageProvider>
     </ErrorBoundary>
   );
 }

@@ -19,6 +19,7 @@ import {
   Sparkles,
   User,
 } from 'lucide-react';
+import { useLanguage } from '../i18n/LanguageContext';
 import {
   notifyCustomerBookingConfirmed,
   requestBrowserNotificationPermission,
@@ -33,13 +34,13 @@ import {
 } from '../types/booking';
 import { downloadAppointmentICS } from '../utils/calendarIcs';
 import {
-  ARMENIAN_MONTHS_FULL,
-  ARMENIAN_WEEKDAYS_MON_FIRST,
   buildMonthGrid,
   calculateAvailableSlots,
   formatAMD,
-  formatArmenianDate,
-  formatDurationArmenian,
+  formatDateLocalized,
+  formatDurationLocalized,
+  getMonthsFull,
+  getWeekdaysMonFirst,
   getYerevanNow,
   isDateBookable,
 } from '../utils/yerevanTime';
@@ -61,6 +62,7 @@ export const CustomerBookingPage: React.FC<CustomerBookingPageProps> = ({
   onCreateBooking,
   onOpenAdminLogin,
 }) => {
+  const { language, t } = useLanguage();
   const yerevanNow = getYerevanNow();
   const bookingSectionRef = useRef<HTMLElement | null>(null);
   const servicesSectionRef = useRef<HTMLElement | null>(null);
@@ -179,25 +181,26 @@ export const CustomerBookingPage: React.FC<CustomerBookingPageProps> = ({
     if (isSubmitting) return;
     setFormError('');
 
+    const v = t.booking.flow.validation;
     if (selectedServices.length === 0) {
-      setFormError('Քայլ 1․ Խնդրում ենք ընտրել առնվազն մեկ ծառայություն։');
+      setFormError(v.needService);
       return;
     }
     if (!selectedDate || !isDateBookable(selectedDate, schedule)) {
-      setFormError('Քայլ 2․ Խնդրում ենք ընտրել հասանելի ամսաթիվ։');
+      setFormError(v.needDate);
       return;
     }
     if (!selectedTime || !availableSlots.includes(selectedTime)) {
-      setFormError('Քայլ 3․ Խնդրում ենք ընտրել ազատ ժամ։');
+      setFormError(v.needTime);
       return;
     }
     if (customerName.trim().length < 2) {
-      setFormError('Քայլ 4․ Խնդրում ենք մուտքագրել Ձեր անունը (առնվազն 2 տառ)։');
+      setFormError(v.needName);
       return;
     }
     const phoneDigits = customerPhone.replace(/\D/g, '');
     if (phoneDigits.length < 8 || phoneDigits.length > 15) {
-      setFormError('Քայլ 4․ Խնդրում ենք մուտքագրել վավեր հեռախոսահամար (օր.՝ 091 12 34 56)։');
+      setFormError(v.needPhone);
       return;
     }
 
@@ -215,7 +218,7 @@ export const CustomerBookingPage: React.FC<CustomerBookingPageProps> = ({
       });
 
       if (!result.ok || !result.appointment) {
-        setFormError(result.error || 'Սխալ տեղի ունեցավ գրանցումը պահպանելիս։');
+        setFormError(result.error || v.saveError);
         return;
       }
 
@@ -227,28 +230,29 @@ export const CustomerBookingPage: React.FC<CustomerBookingPageProps> = ({
 
       const permission = await notificationPermissionPromise;
       if (permission === 'granted') {
-        await notifyCustomerBookingConfirmed(result.appointment, profile);
+        await notifyCustomerBookingConfirmed(result.appointment, profile, language);
       }
     } catch {
-      setFormError('Չհաջողվեց պահպանել գրանցումը։ Խնդրում ենք ստուգել կապը և փորձել կրկին։');
+      setFormError(v.networkError);
     } finally {
       setIsSubmitting(false);
     }
   };
 
   const buildConfirmationText = (apt: Appointment): string => {
+    const c = t.booking.confirmation;
     const serviceLines = apt.services.map((s) => `• ${s.name} (${formatAMD(s.priceAMD)})`).join('\n');
     return [
-      `Բարև ${profile.name}, կատարել եմ նոր գրանցում ✨`,
-      `Համար՝ ${apt.referenceCode}`,
-      `Անուն՝ ${apt.customerName}`,
-      `Հեռախոս՝ ${apt.customerPhone}`,
-      apt.customerInstagram ? `Instagram՝ ${apt.customerInstagram}` : '',
-      `Ամսաթիվ՝ ${formatArmenianDate(apt.date)}`,
-      `Ժամ՝ ${apt.time} (Երևանի ժամանակով)`,
-      `Ծառայություններ․\n${serviceLines}`,
-      `Ընդհանուր տևողություն՝ ${formatDurationArmenian(apt.totalDurationMin)}`,
-      `Ընդհանուր արժեք՝ ${formatAMD(apt.totalPriceAMD)}`,
+      c.copyMessageGreeting(profile.name),
+      `${c.copyMessageRef} ${apt.referenceCode}`,
+      `${c.copyMessageName} ${apt.customerName}`,
+      `${c.copyMessagePhone} ${apt.customerPhone}`,
+      apt.customerInstagram ? `Instagram: ${apt.customerInstagram}` : '',
+      `${c.copyMessageDate} ${formatDateLocalized(apt.date, language)}`,
+      `${c.copyMessageTime} ${apt.time} ${c.copyMessageYerevan}`,
+      `${c.copyMessageServices}\n${serviceLines}`,
+      `${c.copyMessageDuration} ${formatDurationLocalized(apt.totalDurationMin, language)}`,
+      `${c.copyMessagePrice} ${formatAMD(apt.totalPriceAMD)}`,
     ]
       .filter(Boolean)
       .join('\n');
@@ -288,7 +292,7 @@ export const CustomerBookingPage: React.FC<CustomerBookingPageProps> = ({
 
   const handleDownloadCalendar = () => {
     if (!confirmedAppointment) return;
-    downloadAppointmentICS(confirmedAppointment, profile);
+    downloadAppointmentICS(confirmedAppointment, profile, language);
     setCalendarDownloaded(true);
   };
 
@@ -307,9 +311,12 @@ export const CustomerBookingPage: React.FC<CustomerBookingPageProps> = ({
 
   const cleanInstagramHandle = profile.instagram.replace(/^@/, '').trim() || 'anahit.nails';
   const instagramUrl = `https://www.instagram.com/${cleanInstagramHandle}/`;
+  const monthsFull = getMonthsFull(language);
+  const weekdaysMonFirst = getWeekdaysMonFirst(language);
 
   // D. BOOKING CONFIRMATION SCREEN
   if (confirmedAppointment) {
+    const c = t.booking.confirmation;
     return (
       <main className="min-h-[calc(100vh-56px)] bg-[#FFF8F3] py-8 sm:py-14 px-4">
         <div className="max-w-[580px] mx-auto space-y-6">
@@ -319,44 +326,43 @@ export const CustomerBookingPage: React.FC<CustomerBookingPageProps> = ({
                 <CheckCircle2 className="w-9 h-9" />
               </div>
               <div className="text-xs font-bold text-emerald-700 tracking-wide">
-                Գրանցման համար՝ <span className="font-mono-num">{confirmedAppointment.referenceCode}</span>
+                {c.refPrefix}{' '}
+                <span className="font-mono-num">{confirmedAppointment.referenceCode}</span>
               </div>
-              <h1 className="text-2xl sm:text-3xl font-extrabold text-[#0F172A]">
-                Ձեր գրանցումը հաջողությամբ հաստատվեց
-              </h1>
+              <h1 className="text-2xl sm:text-3xl font-extrabold text-[#0F172A]">{c.title}</h1>
               <p className="text-sm text-slate-600">
-                Շնորհակալություն, {confirmedAppointment.customerName}։ Ընտրված ժամը արդեն ամրագրված է
-                Ձեզ համար։
+                {c.subtitle(confirmedAppointment.customerName)}
               </p>
             </div>
 
             {/* Appointment Details */}
             <div className="bg-[#FFF8F3] rounded-2xl p-5 border border-slate-200/80 space-y-3.5 text-sm">
               <div className="flex justify-between gap-3">
-                <span className="text-slate-500">Վարպետ</span>
+                <span className="text-slate-500">{c.artistLabel}</span>
                 <span className="font-bold text-[#0F172A]">
                   {profile.name} (@{cleanInstagramHandle})
                 </span>
               </div>
               <div className="flex justify-between gap-3">
-                <span className="text-slate-500">Ամսաթիվ և ժամ</span>
+                <span className="text-slate-500">{c.dateTimeLabel}</span>
                 <span className="font-bold text-[#0F172A] tabular-nums text-right">
-                  {formatArmenianDate(confirmedAppointment.date)} · {confirmedAppointment.time}
+                  {formatDateLocalized(confirmedAppointment.date, language)} ·{' '}
+                  {confirmedAppointment.time}
                 </span>
               </div>
               <div className="flex justify-between gap-3">
-                <span className="text-slate-500">Սրահի հասցե</span>
+                <span className="text-slate-500">{c.addressLabel}</span>
                 <span className="font-semibold text-[#0F172A] text-right">
                   {profile.studioAddress}
                 </span>
               </div>
 
               <div className="pt-3 border-t border-slate-200/80 space-y-2">
-                <div className="text-xs font-bold text-slate-500">Ընտրված ծառայություններ</div>
+                <div className="text-xs font-bold text-slate-500">{c.servicesLabel}</div>
                 {confirmedAppointment.services.map((srv) => (
                   <div key={srv.id} className="flex justify-between gap-2 text-xs">
                     <span className="text-[#0F172A] font-medium">
-                      {srv.name} ({srv.durationMin} րոպե)
+                      {srv.name} ({srv.durationMin} {t.booking.services.minutesShort})
                     </span>
                     <span className="font-bold text-[#0F172A] tabular-nums shrink-0">
                       {formatAMD(srv.priceAMD)}
@@ -367,13 +373,13 @@ export const CustomerBookingPage: React.FC<CustomerBookingPageProps> = ({
 
               <div className="pt-3 border-t border-slate-200/80 flex justify-between items-center">
                 <div>
-                  <div className="text-xs text-slate-500">Ընդհանուր տևողություն</div>
+                  <div className="text-xs text-slate-500">{c.totalDurationLabel}</div>
                   <div className="font-bold text-[#0F172A] tabular-nums">
-                    {formatDurationArmenian(confirmedAppointment.totalDurationMin)}
+                    {formatDurationLocalized(confirmedAppointment.totalDurationMin, language)}
                   </div>
                 </div>
                 <div className="text-right">
-                  <div className="text-xs text-slate-500">Ընդհանուր արժեք</div>
+                  <div className="text-xs text-slate-500">{c.totalPriceLabel}</div>
                   <div className="text-xl font-extrabold text-[#FF5A5F] tabular-nums">
                     {formatAMD(confirmedAppointment.totalPriceAMD)}
                   </div>
@@ -393,15 +399,13 @@ export const CustomerBookingPage: React.FC<CustomerBookingPageProps> = ({
                 ) : (
                   <CalendarPlus className="w-4 h-4" />
                 )}
-                <span>Ավելացնել օրացույցում / Հիշեցնել</span>
+                <span>{c.addToCalendar}</span>
               </button>
 
               {calendarDownloaded && (
                 <div className="rounded-xl bg-emerald-50 border border-emerald-200 px-3.5 py-2.5 text-xs font-medium text-emerald-800 flex items-center gap-2">
                   <Bell className="w-4 h-4 shrink-0 text-emerald-600" />
-                  <span>
-                    Օրացույցի ֆայլը (.ics) ներբեռնված է՝ ավտոմատ հիշեցմամբ այցից 2 ժամ առաջ։
-                  </span>
+                  <span>{c.calendarDownloaded}</span>
                 </div>
               )}
 
@@ -411,9 +415,7 @@ export const CustomerBookingPage: React.FC<CustomerBookingPageProps> = ({
                 className="w-full min-h-[48px] px-5 py-3 rounded-xl bg-[#0F172A] hover:bg-slate-800 text-white font-semibold text-sm flex items-center justify-center gap-2 transition-colors cursor-pointer"
               >
                 {copiedDetails ? <Check className="w-4 h-4 text-[#FACC15]" /> : <Copy className="w-4 h-4" />}
-                <span>
-                  {copiedDetails ? 'Գրանցման տվյալները պատճենված են ✓' : 'Պատճենել գրանցման տվյալները'}
-                </span>
+                <span>{copiedDetails ? c.copiedDetails : c.copyDetails}</span>
               </button>
 
               <a
@@ -424,21 +426,16 @@ export const CustomerBookingPage: React.FC<CustomerBookingPageProps> = ({
                 className="w-full min-h-[48px] px-5 py-3 rounded-xl bg-[#FF5A5F] hover:bg-[#E14A4F] text-white font-semibold text-sm flex items-center justify-center gap-2 transition-colors shadow-sm"
               >
                 <Instagram className="w-4 h-4" />
-                <span>Ուղարկել հաստատումը Instagram-ով</span>
+                <span>{c.sendInstagram}</span>
               </a>
 
               <div className="rounded-2xl bg-[#FDF2EC] border border-[#FF5A5F]/20 p-3.5 text-xs text-slate-700 leading-relaxed">
                 {copiedForInstagram ? (
                   <span className="font-semibold text-[#0F172A]">
-                    Հաստատման տեքստը պատճենված է։ Բացված Instagram էջում սեղմեք «Message» և ուղարկեք
-                    պատճենված հաղորդագրությունը (Paste) {profile.name}-ին։
+                    {c.instagramCopiedHint(profile.name)}
                   </span>
                 ) : (
-                  <span>
-                    Կոճակը սեղմելիս գրանցման տեքստը ավտոմատ կպատճենվի և կբացվի {profile.name}-ի
-                    Instagram էջը (@{cleanInstagramHandle})։ Պարզապես տեղադրեք (Paste) և ուղարկեք
-                    հաղորդագրությունը Direct-ում։
-                  </span>
+                  <span>{c.instagramDefaultHint(profile.name, cleanInstagramHandle)}</span>
                 )}
               </div>
 
@@ -447,7 +444,7 @@ export const CustomerBookingPage: React.FC<CustomerBookingPageProps> = ({
                 onClick={handleNewBooking}
                 className="w-full min-h-[46px] px-5 py-3 rounded-xl border border-slate-200 hover:bg-slate-50 text-[#0F172A] font-semibold text-sm transition-colors cursor-pointer"
               >
-                Նոր գրանցում
+                {c.newBooking}
               </button>
             </div>
           </div>
@@ -473,7 +470,7 @@ export const CustomerBookingPage: React.FC<CustomerBookingPageProps> = ({
               {profile.photoUrl ? (
                 <img
                   src={profile.photoUrl}
-                  alt={`${profile.name} պրոֆիլի լուսանկար`}
+                  alt={`${profile.name} — ${t.admin.profileTab.photoAlt}`}
                   referrerPolicy="no-referrer"
                   className="w-28 h-28 sm:w-32 sm:h-32 rounded-3xl object-cover ring-4 ring-[#FF5A5F]/40"
                 />
@@ -495,7 +492,7 @@ export const CustomerBookingPage: React.FC<CustomerBookingPageProps> = ({
                     {profile.name}
                   </h1>
                   <BadgeCheck
-                    aria-label="Ստուգված պրոֆիլի նշան"
+                    aria-label={t.booking.hero.verifiedAria}
                     className="w-6 h-6 text-[#FACC15] shrink-0"
                   />
                 </div>
@@ -540,7 +537,7 @@ export const CustomerBookingPage: React.FC<CustomerBookingPageProps> = ({
                   onClick={scrollToBooking}
                   className="min-h-[48px] px-7 py-3 rounded-xl bg-[#FF5A5F] hover:bg-[#E14A4F] text-white font-bold text-base inline-flex items-center gap-2 transition-colors shadow-lg shadow-[#FF5A5F]/20 cursor-pointer"
                 >
-                  <span>Գրանցվել</span>
+                  <span>{t.booking.hero.bookNow}</span>
                   <ArrowRight className="w-4 h-4" />
                 </button>
                 <button
@@ -550,7 +547,7 @@ export const CustomerBookingPage: React.FC<CustomerBookingPageProps> = ({
                   }
                   className="min-h-[48px] px-5 py-3 rounded-xl bg-white/10 hover:bg-white/15 text-white font-semibold text-sm transition-colors cursor-pointer"
                 >
-                  Դիտել ծառայությունները
+                  {t.booking.hero.viewServices}
                 </button>
               </div>
             </div>
@@ -563,19 +560,17 @@ export const CustomerBookingPage: React.FC<CustomerBookingPageProps> = ({
         <div className="max-w-[1160px] mx-auto px-4 sm:px-6 space-y-8">
           <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
             <div className="space-y-1.5">
-              <p className="text-xs font-bold text-[#FF5A5F]">Գնացուցակ և տևողություն</p>
+              <p className="text-xs font-bold text-[#FF5A5F]">{t.booking.services.eyebrow}</p>
               <h2 className="text-2xl sm:text-3xl font-extrabold text-[#0F172A]">
-                Ծառայություններ և գներ
+                {t.booking.services.heading}
               </h2>
             </div>
-            <p className="text-xs sm:text-sm text-slate-600">
-              Կարող եք ընտրել մեկ կամ մի քանի ծառայություն միասին
-            </p>
+            <p className="text-xs sm:text-sm text-slate-600">{t.booking.services.subtitle}</p>
           </div>
 
           {services.length === 0 ? (
             <div className="bg-white rounded-3xl border border-slate-200 p-8 text-center text-sm text-slate-500">
-              Ներկայումս ծառայություններ ավելացված չեն։
+              {t.booking.services.empty}
             </div>
           ) : (
             <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
@@ -608,7 +603,9 @@ export const CustomerBookingPage: React.FC<CustomerBookingPageProps> = ({
 
                       <div className="inline-flex items-center gap-1.5 text-xs text-slate-500 tabular-nums">
                         <Clock className="w-3.5 h-3.5 text-[#FF5A5F]" />
-                        <span>{srv.durationMin} րոպե</span>
+                        <span>
+                          {srv.durationMin} {t.booking.services.minutesShort}
+                        </span>
                       </div>
                     </div>
 
@@ -624,10 +621,10 @@ export const CustomerBookingPage: React.FC<CustomerBookingPageProps> = ({
                       {isSelected ? (
                         <>
                           <Check className="w-4 h-4 text-[#FACC15]" />
-                          <span>Ընտրված է</span>
+                          <span>{t.booking.services.selected}</span>
                         </>
                       ) : (
-                        <span>Ընտրել ծառայությունը</span>
+                        <span>{t.booking.services.chooseService}</span>
                       )}
                     </button>
                   </div>
@@ -640,13 +637,14 @@ export const CustomerBookingPage: React.FC<CustomerBookingPageProps> = ({
             <div className="bg-[#0F172A] text-white rounded-2xl p-4 sm:p-5 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
               <div className="flex flex-wrap items-center gap-x-5 gap-y-1 text-sm">
                 <span className="font-bold text-[#FACC15] tabular-nums">
-                  Ընտրված է {selectedServices.length} ծառայություն
+                  {t.booking.services.selectedCount(selectedServices.length)}
                 </span>
                 <span className="text-slate-300 tabular-nums">
-                  Տևողություն՝ {formatDurationArmenian(totalDurationMin)}
+                  {t.booking.services.durationLabel}{' '}
+                  {formatDurationLocalized(totalDurationMin, language)}
                 </span>
                 <span className="font-extrabold text-white tabular-nums">
-                  Ընդամենը՝ {formatAMD(totalPriceAMD)}
+                  {t.booking.services.totalLabel} {formatAMD(totalPriceAMD)}
                 </span>
               </div>
               <button
@@ -654,7 +652,7 @@ export const CustomerBookingPage: React.FC<CustomerBookingPageProps> = ({
                 onClick={scrollToBooking}
                 className="min-h-[44px] px-5 py-2.5 rounded-xl bg-[#FF5A5F] hover:bg-[#E14A4F] text-white text-xs sm:text-sm font-bold inline-flex items-center gap-2 transition-colors cursor-pointer shrink-0"
               >
-                <span>Շարունակել գրանցումը</span>
+                <span>{t.booking.services.continueBooking}</span>
                 <ArrowRight className="w-4 h-4" />
               </button>
             </div>
@@ -666,19 +664,19 @@ export const CustomerBookingPage: React.FC<CustomerBookingPageProps> = ({
       <section ref={bookingSectionRef} id="booking-flow" className="bg-[#FDF2EC] py-12 sm:py-16">
         <div className="max-w-[1160px] mx-auto px-4 sm:px-6 space-y-8">
           <div className="space-y-3">
-            <p className="text-xs font-bold text-[#FF5A5F]">Առցանց գրանցում · Երևանի ժամանակով</p>
+            <p className="text-xs font-bold text-[#FF5A5F]">{t.booking.flow.eyebrow}</p>
             <h2 className="text-2xl sm:text-3xl font-extrabold text-[#0F172A]">
-              Գրանցվեք 5 պարզ քայլով
+              {t.booking.flow.heading}
             </h2>
 
             {/* Step Progress Strip */}
             <div className="grid grid-cols-5 gap-2 pt-2">
               {[
-                { n: 1, label: 'Ծառայություն' },
-                { n: 2, label: 'Ամսաթիվ' },
-                { n: 3, label: 'Ժամ' },
-                { n: 4, label: 'Տվյալներ' },
-                { n: 5, label: 'Հաստատում' },
+                { n: 1, label: t.booking.flow.steps.service },
+                { n: 2, label: t.booking.flow.steps.date },
+                { n: 3, label: t.booking.flow.steps.time },
+                { n: 4, label: t.booking.flow.steps.details },
+                { n: 5, label: t.booking.flow.steps.confirm },
               ].map((st) => {
                 const done = currentStepNumber > st.n;
                 const active = currentStepNumber === st.n;
@@ -708,10 +706,10 @@ export const CustomerBookingPage: React.FC<CustomerBookingPageProps> = ({
               <div className="bg-white rounded-3xl border border-slate-200/90 p-5 sm:p-6 space-y-4">
                 <div className="flex items-center justify-between gap-2">
                   <h3 className="text-lg font-extrabold text-[#0F172A]">
-                    Քայլ 1. Ընտրեք ծառայությունները
+                    {t.booking.flow.step1Title}
                   </h3>
                   <span className="text-xs font-bold text-[#FF5A5F] tabular-nums">
-                    {selectedServices.length} ընտրված
+                    {t.booking.flow.step1Count(selectedServices.length)}
                   </span>
                 </div>
 
@@ -744,7 +742,7 @@ export const CustomerBookingPage: React.FC<CustomerBookingPageProps> = ({
                               {srv.name}
                             </div>
                             <div className="text-xs text-slate-500 tabular-nums">
-                              {srv.durationMin} րոպե
+                              {srv.durationMin} {t.booking.services.minutesShort}
                             </div>
                           </div>
                         </div>
@@ -762,25 +760,25 @@ export const CustomerBookingPage: React.FC<CustomerBookingPageProps> = ({
                 <div className="flex items-center justify-between">
                   <h3 className="text-lg font-extrabold text-[#0F172A] flex items-center gap-2">
                     <CalendarIcon className="w-5 h-5 text-[#FF5A5F]" />
-                    <span>Քայլ 2. Ընտրեք ամսաթիվը</span>
+                    <span>{t.booking.flow.step2Title}</span>
                   </h3>
                   <div className="flex items-center gap-1.5">
                     <button
                       type="button"
                       onClick={handlePrevMonth}
                       disabled={!canGoPrevMonth}
-                      aria-label="Նախորդ ամիս"
+                      aria-label={t.booking.flow.prevMonth}
                       className="w-9 h-9 rounded-xl border border-slate-200 flex items-center justify-center text-[#0F172A] disabled:opacity-35 disabled:cursor-not-allowed hover:bg-slate-50 cursor-pointer"
                     >
                       <ChevronLeft className="w-4 h-4" />
                     </button>
                     <span className="text-xs sm:text-sm font-bold text-[#0F172A] min-w-[115px] text-center">
-                      {ARMENIAN_MONTHS_FULL[calendarMonth - 1]} {calendarYear}
+                      {monthsFull[calendarMonth - 1]} {calendarYear}
                     </span>
                     <button
                       type="button"
                       onClick={handleNextMonth}
-                      aria-label="Հաջորդ ամիս"
+                      aria-label={t.booking.flow.nextMonth}
                       className="w-9 h-9 rounded-xl border border-slate-200 flex items-center justify-center text-[#0F172A] hover:bg-slate-50 cursor-pointer"
                     >
                       <ChevronRight className="w-4 h-4" />
@@ -790,7 +788,7 @@ export const CustomerBookingPage: React.FC<CustomerBookingPageProps> = ({
 
                 {/* Weekday Headers */}
                 <div className="grid grid-cols-7 gap-1.5 text-center text-[11px] font-bold text-slate-400">
-                  {ARMENIAN_WEEKDAYS_MON_FIRST.map((w) => (
+                  {weekdaysMonFirst.map((w) => (
                     <div key={w} className="py-1">
                       {w}
                     </div>
@@ -820,10 +818,10 @@ export const CustomerBookingPage: React.FC<CustomerBookingPageProps> = ({
                         }}
                         title={
                           isBlocked
-                            ? 'Վարպետի կողմից փակված օր'
+                            ? t.booking.flow.dayBlockedTitle
                             : !bookable
-                            ? 'Անհասանելի օր'
-                            : formatArmenianDate(cell.isoDate)
+                            ? t.booking.flow.dayUnavailableTitle
+                            : formatDateLocalized(cell.isoDate, language)
                         }
                         className={`h-11 rounded-xl text-xs sm:text-sm font-bold tabular-nums transition-colors flex flex-col items-center justify-center ${
                           isSelected
@@ -844,15 +842,15 @@ export const CustomerBookingPage: React.FC<CustomerBookingPageProps> = ({
                 <div className="flex flex-wrap items-center gap-4 pt-1 text-[11px] text-slate-500">
                   <span className="inline-flex items-center gap-1.5">
                     <span className="w-3 h-3 rounded bg-[#FFF8F3] border border-slate-300 inline-block" />
-                    Հասանելի
+                    {t.booking.flow.legendAvailable}
                   </span>
                   <span className="inline-flex items-center gap-1.5">
                     <span className="w-3 h-3 rounded bg-[#FF5A5F] inline-block" />
-                    Ընտրված
+                    {t.booking.flow.legendSelected}
                   </span>
                   <span className="inline-flex items-center gap-1.5">
                     <span className="w-3 h-3 rounded bg-slate-200 inline-block" />
-                    Փակ / անցած օր
+                    {t.booking.flow.legendClosed}
                   </span>
                 </div>
               </div>
@@ -862,30 +860,30 @@ export const CustomerBookingPage: React.FC<CustomerBookingPageProps> = ({
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <h3 className="text-lg font-extrabold text-[#0F172A] flex items-center gap-2">
                     <Clock className="w-5 h-5 text-[#FF5A5F]" />
-                    <span>Քայլ 3. Ընտրեք ազատ ժամը</span>
+                    <span>{t.booking.flow.step3Title}</span>
                   </h3>
                   {selectedDate && (
                     <span className="text-xs font-semibold text-slate-500">
-                      {formatArmenianDate(selectedDate)}
+                      {formatDateLocalized(selectedDate, language)}
                     </span>
                   )}
                 </div>
 
                 {selectedServices.length === 0 ? (
                   <div className="p-4 rounded-2xl bg-[#FFF8F3] text-xs text-slate-600 text-center">
-                    Սկզբում ընտրեք ծառայությունը Քայլ 1-ում, որպեսզի հաշվարկվեն համապատասխան ազատ
-                    ժամերը։
+                    {t.booking.flow.selectServiceFirst}
                   </div>
                 ) : !selectedDate ? (
                   <div className="p-4 rounded-2xl bg-[#FFF8F3] text-xs text-slate-600 text-center">
-                    Ընտրեք ամսաթիվ Քայլ 2-ի օրացույցից՝ ազատ ժամերը տեսնելու համար։
+                    {t.booking.flow.selectDateFirst}
                   </div>
                 ) : availableSlots.length === 0 ? (
                   <div className="p-5 rounded-2xl bg-amber-50 border border-amber-200 text-xs sm:text-sm text-amber-900 text-center space-y-1">
-                    <div className="font-bold">Այս օրվա համար ազատ ժամ չի մնացել</div>
+                    <div className="font-bold">{t.booking.flow.noSlotsTitle}</div>
                     <div>
-                      Ընտրված տևողությունը՝ {formatDurationArmenian(totalDurationMin)}։ Խնդրում ենք
-                      ընտրել մեկ այլ ամսաթիվ։
+                      {t.booking.flow.noSlotsBody(
+                        formatDurationLocalized(totalDurationMin, language)
+                      )}
                     </div>
                   </div>
                 ) : (
@@ -913,8 +911,9 @@ export const CustomerBookingPage: React.FC<CustomerBookingPageProps> = ({
                       })}
                     </div>
                     <p className="text-[11px] text-slate-500">
-                      Ցուցադրված են միայն այն ժամերը, որոնք ամբողջությամբ ազատ են{' '}
-                      {formatDurationArmenian(totalDurationMin)} տևողության համար։
+                      {t.booking.flow.slotsHint(
+                        formatDurationLocalized(totalDurationMin, language)
+                      )}
                     </p>
                   </div>
                 )}
@@ -924,13 +923,13 @@ export const CustomerBookingPage: React.FC<CustomerBookingPageProps> = ({
               <div className="bg-white rounded-3xl border border-slate-200/90 p-5 sm:p-6 space-y-4">
                 <h3 className="text-lg font-extrabold text-[#0F172A] flex items-center gap-2">
                   <User className="w-5 h-5 text-[#FF5A5F]" />
-                  <span>Քայլ 4. Ձեր կոնտակտային տվյալները</span>
+                  <span>{t.booking.flow.step4Title}</span>
                 </h3>
 
                 <div className="space-y-4">
                   <div className="space-y-1.5">
                     <label htmlFor="customer-name" className="text-xs font-bold text-slate-700">
-                      Անուն <span className="text-[#FF5A5F]">*</span>
+                      {t.booking.flow.nameLabel} <span className="text-[#FF5A5F]">*</span>
                     </label>
                     <input
                       id="customer-name"
@@ -940,14 +939,14 @@ export const CustomerBookingPage: React.FC<CustomerBookingPageProps> = ({
                         setCustomerName(e.target.value);
                         setFormError('');
                       }}
-                      placeholder="Օր.՝ Նարե Սարգսյան"
+                      placeholder={t.booking.flow.namePlaceholder}
                       className="w-full min-h-[46px] px-4 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-[#FF5A5F]"
                     />
                   </div>
 
                   <div className="space-y-1.5">
                     <label htmlFor="customer-phone" className="text-xs font-bold text-slate-700">
-                      Հեռախոսահամար <span className="text-[#FF5A5F]">*</span>
+                      {t.booking.flow.phoneLabel} <span className="text-[#FF5A5F]">*</span>
                     </label>
                     <input
                       id="customer-phone"
@@ -957,21 +956,21 @@ export const CustomerBookingPage: React.FC<CustomerBookingPageProps> = ({
                         setCustomerPhone(e.target.value);
                         setFormError('');
                       }}
-                      placeholder="Օր.՝ 091 12 34 56 կամ +374 91 12 34 56"
+                      placeholder={t.booking.flow.phonePlaceholder}
                       className="w-full min-h-[46px] px-4 py-2.5 rounded-xl border border-slate-200 text-sm tabular-nums focus:outline-none focus:ring-2 focus:ring-[#FF5A5F]"
                     />
                   </div>
 
                   <div className="space-y-1.5">
                     <label htmlFor="customer-ig" className="text-xs font-bold text-slate-700">
-                      Instagram username (ըստ ցանկության)
+                      {t.booking.flow.instagramLabel}
                     </label>
                     <input
                       id="customer-ig"
                       type="text"
                       value={customerInstagram}
                       onChange={(e) => setCustomerInstagram(e.target.value)}
-                      placeholder="@username"
+                      placeholder={t.booking.flow.instagramPlaceholder}
                       className="w-full min-h-[46px] px-4 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-[#FF5A5F]"
                     />
                   </div>
@@ -984,22 +983,26 @@ export const CustomerBookingPage: React.FC<CustomerBookingPageProps> = ({
               <div className="bg-white rounded-3xl border border-slate-200/90 p-6 shadow-sm space-y-5">
                 <div className="flex items-center justify-between border-b border-slate-100 pb-4">
                   <h3 className="text-lg font-extrabold text-[#0F172A]">
-                    Քայլ 5. Գրանցման ամփոփում
+                    {t.booking.flow.step5Title}
                   </h3>
                   <Sparkles className="w-4 h-4 text-[#FF5A5F]" />
                 </div>
 
                 <div className="space-y-3 text-sm">
                   <div>
-                    <div className="text-xs font-bold text-slate-400 mb-1.5">Ծառայություններ</div>
+                    <div className="text-xs font-bold text-slate-400 mb-1.5">
+                      {t.booking.flow.servicesSummaryLabel}
+                    </div>
                     {selectedServices.length === 0 ? (
-                      <div className="text-xs text-slate-400">Ընտրված ծառայություն չկա</div>
+                      <div className="text-xs text-slate-400">
+                        {t.booking.flow.noServicesPicked}
+                      </div>
                     ) : (
                       <div className="space-y-1.5">
                         {selectedServices.map((srv) => (
                           <div key={srv.id} className="flex justify-between gap-2 text-xs">
                             <span className="font-semibold text-[#0F172A]">
-                              {srv.name} ({srv.durationMin} ր)
+                              {srv.name} ({srv.durationMin} {t.booking.flow.minuteAbbr})
                             </span>
                             <span className="font-bold text-[#0F172A] tabular-nums shrink-0">
                               {formatAMD(srv.priceAMD)}
@@ -1012,25 +1015,27 @@ export const CustomerBookingPage: React.FC<CustomerBookingPageProps> = ({
 
                   <div className="pt-3 border-t border-slate-100 space-y-2 text-xs">
                     <div className="flex justify-between gap-2">
-                      <span className="text-slate-500">Ամսաթիվ</span>
+                      <span className="text-slate-500">{t.booking.flow.dateLabel}</span>
                       <span className="font-bold text-[#0F172A]">
-                        {selectedDate ? formatArmenianDate(selectedDate) : 'Ընտրված չէ'}
+                        {selectedDate
+                          ? formatDateLocalized(selectedDate, language)
+                          : t.booking.flow.notSelected}
                       </span>
                     </div>
                     <div className="flex justify-between gap-2">
-                      <span className="text-slate-500">Ժամ</span>
+                      <span className="text-slate-500">{t.booking.flow.timeLabel}</span>
                       <span className="font-bold text-[#0F172A] tabular-nums">
-                        {selectedTime || 'Ընտրված չէ'}
+                        {selectedTime || t.booking.flow.notSelected}
                       </span>
                     </div>
                     <div className="flex justify-between gap-2">
-                      <span className="text-slate-500">Անուն</span>
+                      <span className="text-slate-500">{t.booking.flow.nameLabel}</span>
                       <span className="font-bold text-[#0F172A]">
                         {customerName.trim() || '—'}
                       </span>
                     </div>
                     <div className="flex justify-between gap-2">
-                      <span className="text-slate-500">Հեռախոս</span>
+                      <span className="text-slate-500">{t.booking.flow.phoneLabel}</span>
                       <span className="font-bold text-[#0F172A] tabular-nums">
                         {customerPhone.trim() || '—'}
                       </span>
@@ -1047,13 +1052,19 @@ export const CustomerBookingPage: React.FC<CustomerBookingPageProps> = ({
 
                   <div className="pt-3 border-t border-slate-100 flex items-center justify-between">
                     <div>
-                      <div className="text-[11px] text-slate-500">Ընդհանուր տևողություն</div>
+                      <div className="text-[11px] text-slate-500">
+                        {t.booking.flow.totalDurationLabel}
+                      </div>
                       <div className="text-sm font-bold text-[#0F172A] tabular-nums">
-                        {totalDurationMin > 0 ? formatDurationArmenian(totalDurationMin) : '0 րոպե'}
+                        {totalDurationMin > 0
+                          ? formatDurationLocalized(totalDurationMin, language)
+                          : t.booking.flow.zeroMinutes}
                       </div>
                     </div>
                     <div className="text-right">
-                      <div className="text-[11px] text-slate-500">Ընդհանուր արժեք</div>
+                      <div className="text-[11px] text-slate-500">
+                        {t.booking.flow.totalPriceLabel}
+                      </div>
                       <div className="text-xl font-extrabold text-[#FF5A5F] tabular-nums">
                         {formatAMD(totalPriceAMD)}
                       </div>
@@ -1073,7 +1084,7 @@ export const CustomerBookingPage: React.FC<CustomerBookingPageProps> = ({
                   disabled={isSubmitting}
                   className="w-full min-h-[50px] py-3.5 px-5 rounded-xl bg-[#FF5A5F] hover:bg-[#E14A4F] disabled:opacity-60 text-white font-bold text-sm sm:text-base transition-colors shadow-sm cursor-pointer"
                 >
-                  {isSubmitting ? 'Գրանցվում է...' : 'Հաստատել գրանցումը'}
+                  {isSubmitting ? t.booking.flow.submitting : t.booking.flow.confirmBooking}
                 </button>
               </div>
             </div>
@@ -1092,14 +1103,14 @@ export const CustomerBookingPage: React.FC<CustomerBookingPageProps> = ({
             <span>{profile.studioAddress}</span>
           </div>
           <div className="flex items-center gap-4">
-            <span className="text-slate-500">Առցանց գրանցում · Երևան</span>
+            <span className="text-slate-500">{t.booking.footer.tagline}</span>
             <button
               type="button"
               onClick={onOpenAdminLogin}
               className="inline-flex items-center gap-1.5 text-slate-500 hover:text-slate-300 transition-colors cursor-pointer py-1"
             >
               <Lock className="w-3 h-3" />
-              <span>Մասնագետի մուտք</span>
+              <span>{t.booking.footer.adminLogin}</span>
             </button>
           </div>
         </div>

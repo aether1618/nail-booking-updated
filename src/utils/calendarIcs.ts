@@ -1,5 +1,6 @@
+import { getStoredLanguage, Language, translations } from '../i18n/translations';
 import { Appointment, ArtistProfile } from '../types/booking';
-import { formatAMD, formatDurationArmenian } from './yerevanTime';
+import { formatAMD, formatDurationLocalized } from './yerevanTime';
 
 function toICSUtcTimestamp(dateObj: Date): string {
   const pad = (n: number) => String(n).padStart(2, '0');
@@ -25,21 +26,25 @@ function escapeICSText(value: string): string {
  * Generates an RFC 5545 .ics calendar file for an appointment in Asia/Yerevan (UTC+04:00)
  * with an automatic reminder alarm 2 hours (-PT2H) prior to the start time.
  */
-export function buildAppointmentICS(appointment: Appointment, profile: ArtistProfile): string {
-  // Armenia uses permanent UTC+04:00 (no DST), so converting to UTC preserves the exact instant everywhere
+export function buildAppointmentICS(
+  appointment: Appointment,
+  profile: ArtistProfile,
+  lang: Language = getStoredLanguage()
+): string {
   const startDate = new Date(`${appointment.date}T${appointment.time}:00+04:00`);
   const endDate = new Date(startDate.getTime() + appointment.totalDurationMin * 60_000);
   const nowDate = new Date();
+  const t = translations[lang].ics;
 
   const serviceNames = appointment.services.map((s) => s.name).join(', ');
   const summary = `${profile.name} — ${serviceNames}`;
   const descriptionLines = [
-    `Գրանցման համար՝ ${appointment.referenceCode}`,
-    `Վարպետ՝ ${profile.name} (${profile.instagram})`,
-    `Ծառայություններ՝ ${serviceNames}`,
-    `Տևողություն՝ ${formatDurationArmenian(appointment.totalDurationMin)}`,
-    `Արժեք՝ ${formatAMD(appointment.totalPriceAMD)}`,
-    profile.contactInfo ? `Հեռախոս՝ ${profile.contactInfo}` : '',
+    `${t.refLabel} ${appointment.referenceCode}`,
+    `${t.artistLabel} ${profile.name} (${profile.instagram})`,
+    `${t.servicesLabel} ${serviceNames}`,
+    `${t.durationLabel} ${formatDurationLocalized(appointment.totalDurationMin, lang)}`,
+    `${t.priceLabel} ${formatAMD(appointment.totalPriceAMD)}`,
+    profile.contactInfo ? `${t.phoneLabel} ${profile.contactInfo}` : '',
   ]
     .filter(Boolean)
     .join('\n');
@@ -47,7 +52,7 @@ export function buildAppointmentICS(appointment: Appointment, profile: ArtistPro
   const lines = [
     'BEGIN:VCALENDAR',
     'VERSION:2.0',
-    'PRODID:-//Anahit Nails//Appointment Booking//HY',
+    `PRODID:-//Anahit Nails//Appointment Booking//${lang.toUpperCase()}`,
     'CALSCALE:GREGORIAN',
     'METHOD:PUBLISH',
     'BEGIN:VEVENT',
@@ -62,7 +67,7 @@ export function buildAppointmentICS(appointment: Appointment, profile: ArtistPro
     'BEGIN:VALARM',
     'TRIGGER:-PT2H',
     'ACTION:DISPLAY',
-    `DESCRIPTION:${escapeICSText(`Հիշեցում․ 2 ժամից Ձեր այցն է ${profile.name}-ի մոտ`)}`,
+    `DESCRIPTION:${escapeICSText(t.reminderText(profile.name))}`,
     'END:VALARM',
     'END:VEVENT',
     'END:VCALENDAR',
@@ -71,8 +76,12 @@ export function buildAppointmentICS(appointment: Appointment, profile: ArtistPro
   return `${lines.join('\r\n')}\r\n`;
 }
 
-export function downloadAppointmentICS(appointment: Appointment, profile: ArtistProfile): void {
-  const icsContent = buildAppointmentICS(appointment, profile);
+export function downloadAppointmentICS(
+  appointment: Appointment,
+  profile: ArtistProfile,
+  lang: Language = getStoredLanguage()
+): void {
+  const icsContent = buildAppointmentICS(appointment, profile, lang);
   const blob = new Blob([icsContent], { type: 'text/calendar;charset=utf-8' });
   const url = URL.createObjectURL(blob);
 

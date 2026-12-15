@@ -1,3 +1,4 @@
+import { Language } from '../i18n/translations';
 import { Appointment, ScheduleSettings } from '../types/booking';
 
 export const YEREVAN_TIMEZONE = 'Asia/Yerevan';
@@ -71,6 +72,21 @@ export const ARMENIAN_MONTHS_FULL = [
   'Դեկտեմբեր',
 ];
 
+export const RUSSIAN_MONTHS_FULL = [
+  'Январь',
+  'Февраль',
+  'Март',
+  'Апрель',
+  'Май',
+  'Июнь',
+  'Июль',
+  'Август',
+  'Сентябрь',
+  'Октябрь',
+  'Ноябрь',
+  'Декабрь',
+];
+
 const ARMENIAN_MONTHS_SHORT = [
   'հունվ.',
   'փետր.',
@@ -86,6 +102,21 @@ const ARMENIAN_MONTHS_SHORT = [
   'դեկտ.',
 ];
 
+const RUSSIAN_MONTHS_SHORT = [
+  'янв.',
+  'февр.',
+  'марта',
+  'апр.',
+  'мая',
+  'июня',
+  'июля',
+  'авг.',
+  'сент.',
+  'окт.',
+  'нояб.',
+  'дек.',
+];
+
 const ARMENIAN_WEEKDAYS_LONG = [
   'Կիրակի',
   'Երկուշաբթի',
@@ -96,12 +127,42 @@ const ARMENIAN_WEEKDAYS_LONG = [
   'Շաբաթ',
 ];
 
-export const ARMENIAN_WEEKDAYS_MON_FIRST = ['Երկ', 'Երք', 'Չրք', 'Հնգ', 'Ուրբ', 'Շբթ', 'Կիր'];
+const RUSSIAN_WEEKDAYS_LONG = [
+  'Воскресенье',
+  'Понедельник',
+  'Вторник',
+  'Среда',
+  'Четверг',
+  'Пятница',
+  'Суббота',
+];
 
-export function formatArmenianDate(isoDate: string): string {
+export const ARMENIAN_WEEKDAYS_MON_FIRST = ['Երկ', 'Երք', 'Չրք', 'Հնգ', 'Ուրբ', 'Շբթ', 'Կիր'];
+export const RUSSIAN_WEEKDAYS_MON_FIRST = ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'];
+
+export function getMonthsFull(lang: Language): string[] {
+  return lang === 'ru' ? RUSSIAN_MONTHS_FULL : ARMENIAN_MONTHS_FULL;
+}
+
+export function getWeekdaysMonFirst(lang: Language): string[] {
+  return lang === 'ru' ? RUSSIAN_WEEKDAYS_MON_FIRST : ARMENIAN_WEEKDAYS_MON_FIRST;
+}
+
+export function getWeekdayLong(dayIndex: number, lang: Language): string {
+  const list = lang === 'ru' ? RUSSIAN_WEEKDAYS_LONG : ARMENIAN_WEEKDAYS_LONG;
+  return list[dayIndex] || '';
+}
+
+export function formatDateLocalized(isoDate: string, lang: Language): string {
   const [y, m, d] = isoDate.split('-').map(Number);
   const dow = getDayOfWeekFromISO(isoDate);
-  return `${ARMENIAN_WEEKDAYS_LONG[dow]}, ${d} ${ARMENIAN_MONTHS_SHORT[m - 1]} ${y}`;
+  const weekdays = lang === 'ru' ? RUSSIAN_WEEKDAYS_LONG : ARMENIAN_WEEKDAYS_LONG;
+  const monthsShort = lang === 'ru' ? RUSSIAN_MONTHS_SHORT : ARMENIAN_MONTHS_SHORT;
+  return `${weekdays[dow]}, ${d} ${monthsShort[m - 1]} ${y}`;
+}
+
+export function formatArmenianDate(isoDate: string): string {
+  return formatDateLocalized(isoDate, 'hy');
 }
 
 export function formatArmenianDateShort(isoDate: string): string {
@@ -114,12 +175,23 @@ export function formatAMD(amount: number): string {
   return `${amount.toLocaleString('en-US')} ֏`;
 }
 
-export function formatDurationArmenian(minutes: number): string {
+export function formatDurationLocalized(minutes: number, lang: Language): string {
+  if (lang === 'ru') {
+    if (minutes < 60) return `${minutes} мин`;
+    const h = Math.floor(minutes / 60);
+    const m = minutes % 60;
+    if (m === 0) return `${h} ч (${minutes} мин)`;
+    return `${h} ч ${m} мин`;
+  }
   if (minutes < 60) return `${minutes} րոպե`;
   const h = Math.floor(minutes / 60);
   const m = minutes % 60;
   if (m === 0) return `${h} ժամ (${minutes} րոպե)`;
   return `${h} ժամ ${m} րոպե`;
+}
+
+export function formatDurationArmenian(minutes: number): string {
+  return formatDurationLocalized(minutes, 'hy');
 }
 
 export function timeToMinutes(timeHHMM: string): number {
